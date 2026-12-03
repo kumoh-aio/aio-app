@@ -7,9 +7,9 @@ const read = (path) => readFileSync(new URL(`../web/${path}`, import.meta.url), 
 const colorKey = "aio.appearance.color.v1";
 const effectKey = "aio.appearance.effect.v1";
 const colors = ["system", "light", "dark"];
-const effects = ["basic", "neumorphic"];
-const lightBg = "#F5F8FC";
-const darkBg = "#0B1626";
+const effects = ["neumorphic", "basic"];
+const lightBg = "#E7ECF4";
+const darkBg = "#1B2432";
 const media = (scheme) => `(prefers-color-scheme: ${scheme})`;
 
 function element(attrs = {}) {
@@ -21,8 +21,16 @@ function element(attrs = {}) {
   };
 }
 
-function fakeDocument() {
-  const documentElement = element();
+function fakeDocument(dark = false) {
+  const documentElement = element({ "data-theme": "neumorphic" });
+  const toggle = element();
+  const events = new Map();
+  const systemDark = {
+    matches: dark,
+    addEventListener: (name, listener) => events.set(name, listener),
+  };
+  toggle.addEventListener = (name, listener) => events.set(name, listener);
+  toggle.click = () => events.get("click")();
   const metas = [
     element({ content: lightBg, media: media("light") }),
     element({ content: darkBg, media: media("dark") }),
@@ -46,13 +54,29 @@ function fakeDocument() {
   }
   const doc = {
     documentElement,
+    defaultView: {
+      matchMedia(query) {
+        assert.equal(query, media("dark"));
+        return systemDark;
+      },
+    },
+    getElementById(id) {
+      assert.equal(id, "theme-toggle");
+      return toggle;
+    },
     querySelectorAll(selector) {
       if (selector === 'meta[name="theme-color"]') return metas;
       if (selector === "input[data-appearance]") return [...radios.color.values(), ...radios.effect.values()];
       throw new Error(`Unexpected selector: ${selector}`);
     },
   };
-  return { doc, radios, metas, root: documentElement };
+  return {
+    doc, radios, metas, toggle, systemDark, root: documentElement,
+    setSystemDark(matches) {
+      systemDark.matches = matches;
+      events.get("change")();
+    },
+  };
 }
 
 function storageFixture(initial = {}) {
@@ -64,7 +88,7 @@ function storageFixture(initial = {}) {
   };
 }
 
-function assertAppearance({ root, radios, metas }, color, effect) {
+function assertAppearance({ root, radios, metas, toggle, systemDark }, color, effect) {
   assert.equal(root.getAttribute("data-color-mode"), color);
   assert.equal(root.getAttribute("data-theme"),
     effect === "neumorphic" ? "neumorphic" : null);
@@ -78,6 +102,8 @@ function assertAppearance({ root, radios, metas }, color, effect) {
     color === "system"
       ? [[media("light"), lightBg], [media("dark"), darkBg]]
       : [["all", color === "light" ? lightBg : darkBg], ["all", color === "light" ? lightBg : darkBg]]);
+  const dark = color === "system" ? systemDark.matches : color === "dark";
+  assert.equal(toggle.getAttribute("aria-label"), dark ? "라이트 모드로 바꾸기" : "다크 모드로 바꾸기");
 }
 
 test("화면 설정은 두 값을 따로 복원하고 기기에 저장한다", () => {
@@ -99,11 +125,12 @@ test("화면 설정은 두 값을 따로 복원하고 기기에 저장한다", (
   assert.equal(storage.data.get(colorKey), "system");
 });
 
-test("기본값은 시스템과 기본 효과이고 손상된 값은 그 설정만 초기화한다", () => {
+test("시스템 색과 음각양각이 기본값이고 기존 basic은 평면으로 복원한다", () => {
   for (const [initial, color, effect] of [
-    [{}, "system", "basic"],
+    [{}, "system", "neumorphic"],
     [{ [colorKey]: "sepia", [effectKey]: "neumorphic" }, "system", "neumorphic"],
-    [{ [colorKey]: "dark", [effectKey]: "raised" }, "dark", "basic"],
+    [{ [colorKey]: "dark", [effectKey]: "raised" }, "dark", "neumorphic"],
+    [{ [effectKey]: "basic" }, "system", "basic"],
   ]) {
     const screen = fakeDocument();
     mountAppearance({ doc: screen.doc, storage: storageFixture(initial) });
@@ -117,7 +144,9 @@ test("저장소가 없거나 읽고 쓰지 못해도 현재 화면과 브라우�
   for (const storage of unavailable) {
     const screen = fakeDocument();
     mountAppearance({ doc: screen.doc, storage });
-    assertAppearance(screen, "system", "basic");
+    assertAppearance(screen, "system", "neumorphic");
+    screen.toggle.click();
+    assertAppearance(screen, "dark", "neumorphic");
     screen.radios.color.get("dark").select();
     screen.radios.effect.get("neumorphic").select();
     assertAppearance(screen, "dark", "neumorphic");
@@ -126,8 +155,41 @@ test("저장소가 없거나 읽고 쓰지 못해도 현재 화면과 브라우�
   }
 });
 
+test("상단 버튼은 시스템 라이트·다크를 반대로 바꾸고 저장한 색은 다시 열어도 복원한다", () => {
+  for (const dark of [false, true]) {
+    const screen = fakeDocument(dark);
+    const storage = storageFixture();
+    mountAppearance({ doc: screen.doc, storage });
+    assertAppearance(screen, "system", "neumorphic");
+    screen.toggle.click();
+    const color = dark ? "light" : "dark";
+    assertAppearance(screen, color, "neumorphic");
+    assert.equal(storage.data.get(colorKey), color);
+
+    const reopened = fakeDocument(!dark);
+    mountAppearance({ doc: reopened.doc, storage });
+    assertAppearance(reopened, color, "neumorphic");
+    reopened.setSystemDark(dark);
+    assertAppearance(reopened, color, "neumorphic");
+    reopened.radios.color.get("system").select();
+    assertAppearance(reopened, "system", "neumorphic");
+    reopened.setSystemDark(!dark);
+    assertAppearance(reopened, "system", "neumorphic");
+    assert.equal(storage.data.get(colorKey), "system");
+    reopened.toggle.click();
+    assertAppearance(reopened, dark ? "dark" : "light", "neumorphic");
+  }
+});
+
 test("스크립트 실행 전에도 시스템 색에 맞는 meta가 있고 더보기는 네이티브 라디오를 쓴다", () => {
   const html = read("index.html");
+  assert.match(html, /<html\b[^>]*data-theme="neumorphic"/);
+  const toggle = html.match(/<button\b[^>]*id="theme-toggle"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
+  assert.match(toggle, /type="button"/);
+  assert.match(toggle, /aria-label="(?:다크|라이트) 모드로 바꾸기"/);
+  for (const icon of ["sun", "moon"]) {
+    assert.match(toggle, new RegExp('<svg\\b[^>]*class="[^"]*\\btheme-icon-' + icon + '\\b[^"]*"'));
+  }
   const metas = [...html.matchAll(/<meta\b[^>]*name="theme-color"[^>]*>/g)].map(([tag]) => [
     tag.match(/\bmedia="([^"]+)"/)?.[1],
     tag.match(/\bcontent="([^"]+)"/)?.[1],
@@ -143,6 +205,8 @@ test("스크립트 실행 전에도 시스템 색에 맞는 meta가 있고 더�
     assert.ok(radios.every((radio) => radio.type === "radio" && radio.name && radio.name === radios[0].name));
   }
   assert.notEqual(inputs[0].name, inputs.at(-1).name);
+  assert.match(more, /value="neumorphic"[^>]*\bchecked\b[^>]*>음각양각/);
+  assert.match(more, /value="basic"[^>]*>평면/);
 });
 
 function luminance(hex) {
@@ -173,17 +237,23 @@ test("라이트·다크 토큰의 본문과 채움 글자는 4.5:1이고 컨트�
   const dark = { ...light, ...tokens(darkRule[2]) };
   const systemRule = css.match(/@media \(prefers-color-scheme: dark\)\s*\{[^{}]+\{([^{}]*)\}/)?.[1] ?? "";
   assert.deepEqual({ ...light, ...tokens(systemRule) }, dark, "system dark uses the same palette");
-  const darkShadows = (body) => [...body.matchAll(/--shadow-(?:raised|recessed):[^;]+;/g)].map(([rule]) => rule);
-  assert.deepEqual(darkShadows(systemRule), darkShadows(darkRule[2]));
+  const shadows = (body) => [...body.matchAll(/--shadow-(?:raised|recessed):[^;]+;/g)].map(([rule]) => rule);
+  assert.deepEqual(shadows(systemRule), shadows(darkRule[2]));
+  assert.deepEqual(shadows(rules.find(([, selector]) => selector.trim() === ":root")[2]), [
+    "--shadow-raised: 6px 6px 14px rgba(140,156,186,.55), -6px -6px 14px rgba(255,255,255,.95);",
+    "--shadow-recessed: inset 4px 4px 9px rgba(140,156,186,.6), inset -4px -4px 9px rgba(255,255,255,.95);",
+  ]);
+  assert.deepEqual(shadows(darkRule[2]), [
+    "--shadow-raised: 6px 6px 14px rgba(6,10,18,.62), -6px -6px 14px rgba(62,78,104,.34);",
+    "--shadow-recessed: inset 4px 4px 9px rgba(6,10,18,.66), inset -4px -4px 9px rgba(62,78,104,.38);",
+  ]);
 
   for (const [palette, expected] of [[light, {
-    paper: lightBg, surface: "#FFFFFF", text: "#0A2540", "text-muted": "#4A5D75",
-    "school-blue": "#005B96", "sky-text": "#0071A4", sky: "#00A3D9",
-    yellow: "#FFD100", coral: "#FF7A59", success: "#0F7A43", warn: "#9A5B00", error: "#C62F2F",
+    paper: lightBg, surface: lightBg, text: "#16253B", "text-muted": "#4E5F78",
+    "school-blue": "#005B96",
   }], [dark, {
-    paper: darkBg, surface: "#13233A", raised: "#1A2B44", text: "#E8EEF6", "text-muted": "#9DB0C7",
-    "school-blue": "#3DB8E8", yellow: "#FFD100", coral: "#FF8F73",
-    success: "#4ADE80", warn: "#FBBF24", error: "#F87171",
+    paper: darkBg, surface: darkBg, text: "#E6ECF5", "text-muted": "#A3B2C7",
+    "school-blue": "#5CC4F0",
   }]]) {
     const resolve = (key) => {
       const value = palette[key];
@@ -199,7 +269,7 @@ test("라이트·다크 토큰의 본문과 채움 글자는 4.5:1이고 컨트�
       assertContrast(resolve("control-border"), resolve(face), 3, `${expected.paper} control on ${face}`);
       assertContrast(resolve("school-blue"), resolve(face), 3, `${expected.paper} focus on ${face}`);
     }
-    for (const fill of ["sky", "yellow", "coral"]) {
+    for (const fill of ["yellow", "coral"]) {
       assertContrast(resolve("navy"), resolve(fill), 4.5, `navy on ${fill}`);
     }
     assertContrast(resolve("on-accent"), resolve("school-blue"), 4.5, "text on accent");
@@ -266,16 +336,12 @@ test("달력 격자는 9% 헤어라인과 대체 경계를 쓰고 좁은 화면�
   assert.match(rule(".calendar-bar.is-continued-after"), /border-right-width:\s*0/);
   assert.match(rule(".calendar-day.is-weekend"), /background:\s*var\(--color-cal-weekend\)/);
   assert.match(rule(".calendar-day.is-outside"), /color:\s*var\(--color-text-muted\)/);
-  assert.match(css, /\.calendar-day\.is-today > [^{]+\{[^}]*background:\s*var\(--color-school-blue\);[^}]*color:\s*var\(--color-on-accent\)/);
+  assert.match(css, /\.calendar-day\.is-today > [^{]+\{[^}]*color:\s*var\(--color-school-blue\);[^}]*box-shadow:\s*inset 0 0 0 1px var\(--color-school-blue\)/);
   assert.match(rule(".calendar-day.is-selected"), /box-shadow:\s*inset 0 0 0 2px var\(--color-school-blue\)/);
   assert.match(css, /\.calendar-viewswitch button,\s*\.calendar-nav button \{[^}]*min-width:\s*var\(--touch\);\s*min-height:\s*var\(--touch\)/);
   for (const name of ["enroll", "exam", "holiday", "register", "other"]) {
     assert.match(css, new RegExp(`\\.calendar-cat-${name} \\{ --cal-bg: var\\(--color-cal-${name}-bg\\); --cal-ink: var\\(--color-cal-${name}-ink\\); \\}`));
   }
-  // 목록·고른 날 카드도 분류 클래스가 붙으면 왼쪽 선이 점·막대와 같은 색이 된다. 기본 카드 규칙 뒤에서 덮는다.
-  const cardCat = css.indexOf('.calendar-event[class*="calendar-cat-"] {');
-  assert.ok(cardCat > css.indexOf(".calendar-event {") && cardCat > css.indexOf(".card {"), "카드 분류 선 규칙 위치");
-  assert.match(css.slice(cardCat, css.indexOf("}", cardCat)), /border-left-color:\s*var\(--cal-ink\)/);
   const narrow = [...css.matchAll(/@media \(max-width: 600px\)\s*\{([\s\S]*?)\n\}/g)].map(([, body]) => body).join("\n");
   assert.match(narrow, /\.calendar-bars,\s*\.calendar-more\s*\{\s*display:\s*none;/);
   assert.match(narrow, /\.calendar-dots\s*\{\s*display:\s*flex;/);
@@ -592,29 +658,58 @@ test("빠른 실행 링: 전환은 300ms 미만 ease-out이고 움직임 줄이�
 test("음각양각은 카드와 탭에 볼록한 그림자, 입력과 선택 상태에 오목한 그림자를 준다", () => {
   const css = read("assets/app.css");
   const effect = css.match(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/)?.[1] ?? "";
-  assert.match(effect, /--border-card:\s*1px solid var\(--color-control-border\)/);
+  assert.match(effect, /--border-card:\s*(?:0|none);/);
   assert.match(effect, /--shadow-card:\s*var\(--shadow-raised\)/);
   assert.match(effect, /--shadow-input:\s*var\(--shadow-recessed\)/);
   assert.match(css, /html\[data-theme="neumorphic"\] \.tab-bar\s*\{\s*box-shadow:\s*var\(--shadow-raised\)/);
   // 선택 표시가 없는 세그먼트만 버튼에 오목한 그림자를 주고, 표시가 있으면 그림자는 표식(::before)이 맡는다.
   // instant에서는 표식이 보이지 않으므로 ready일 때만 그림자를 표식으로 옮긴다.
-  assert.match(css, /\.mode-group:not\(\[data-indicator="ready"\]\) \.mode-button\[aria-pressed="true"\],\s*\.appearance-option:has\(input:checked\)\s*\)\s*\{\s*box-shadow:\s*var\(--shadow-recessed\)/);
+  assert.match(css, /\.mode-group:not\(\[data-indicator="ready"\]\) \.mode-button\[aria-pressed="true"\],\s*\.appearance-option:has\(input:checked\),\s*\.tab\[aria-current="page"\]\s*\)\s*\{\s*box-shadow:\s*var\(--shadow-recessed\)/);
   assert.doesNotMatch(css, /[,(]\s*\.mode-button\[aria-pressed="true"\],/, "표식과 버튼에 그림자가 겹치지 않는다");
-  assert.match(css, /html\[data-theme="neumorphic"\] \.mode-group\[data-indicator="ready"\]::before\s*\{\s*box-shadow:\s*var\(--shadow-recessed\)/);
+  assert.match(css, /html\[data-theme="neumorphic"\] \.mode-group\[data-indicator="ready"\]::before\s*\{[^}]*box-shadow:\s*var\(--shadow-recessed\)/);
 });
 
-// ---- 답변 모드·아래 탭 선택 표시 ----
+test("장식 띠를 제거하고 탭 선택을 오목하게 표시한다", () => {
+  const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(css, /\.tab-bar\[data-indicator[^\]]*\][^{]*::before/);
+  assert.doesNotMatch(css, /border-(?:left|top):\s*[34]px solid\b/);
+  assert.doesNotMatch(css, /border-(?:left|top)-color:/);
+  assert.match(css, /[^{}]*\.tab\[aria-current="page"\][^{}]*\{[^{}]*box-shadow:\s*var\(--shadow-recessed\)/);
+});
 
-// 선택자는 규칙 첫 줄에서 찾는다. ".tab-bar[data-indicator]::before {"는 묶음 규칙의 둘째 줄에도 있으므로
-// 앞 줄이 쉼표로 끝나는 자리는 건너뛴다.
+test("색 모드 버튼은 44px 원형이고 CSS에서 화면 색에 맞는 아이콘과 포커스를 그린다", () => {
+  const { css, rule } = indicatorCss();
+  const toggle = rule(".theme-toggle");
+  assert.match(css, /--touch:\s*44px;/);
+  for (const dimension of ["width", "height"]) {
+    assert.ok(toggle.includes(dimension + ": var(--touch);"));
+  }
+  assert.match(toggle, /border-radius:\s*(?:50%|var\(--radius-pill\));/);
+  assert.match(toggle, /box-shadow:\s*var\(--shadow-card\);/);
+  assert.match(css, /--focus-width:\s*2px;/);
+  assert.match(rule(":focus-visible"), /outline:\s*var\(--focus-width\) solid var\(--focus-color\)/);
+  assert.match(rule(".theme-icon-sun"), /display:\s*var\(--sun-display\)/);
+  assert.match(rule(".theme-icon-moon"), /display:\s*var\(--moon-display\)/);
+  assert.match(css, /:root\s*\{[^}]*--sun-display:\s*none;[^}]*--moon-display:\s*block/);
+  assert.match(css, /:root\[data-color-mode="dark"\]\s*\{[^}]*--sun-display:\s*block;[^}]*--moon-display:\s*none/);
+  assert.match(css, /@media \(prefers-color-scheme: dark\)\s*\{[^{}]*\{[^}]*--sun-display:\s*block;[^}]*--moon-display:\s*none/);
+});
+
+// ---- 답변 모드 선택 표시 ----
+
+// 선택자가 묶음 규칙의 둘째 줄에도 나타날 수 있으므로 앞 줄이 쉼표로 끝나는 자리는 건너뛴다.
 function indicatorCss() {
   const css = read("assets/app.css").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (selector) => {
     const needle = `\n${selector} {`;
     let at = css.indexOf(needle);
-    while (at >= 0 && css.slice(0, at).trimEnd().endsWith(",")) at = css.indexOf(needle, at + 1);
-    assert.ok(at >= 0, selector);
-    return css.slice(at, css.indexOf("}", at));
+    const blocks = [];
+    while (at >= 0) {
+      if (!css.slice(0, at).trimEnd().endsWith(",")) blocks.push(css.slice(at, css.indexOf("}", at)));
+      at = css.indexOf(needle, at + 1);
+    }
+    assert.ok(blocks.length, selector);
+    return blocks.join("\n");
   };
   return { css, rule };
 }
@@ -625,18 +720,14 @@ const toMs = (value) => {
   return Number(n) * (unit === "s" ? 1000 : 1);
 };
 
-test("선택 표시: data-indicator가 없으면 ::before를 만들지 않아 지금 모양 그대로다", () => {
+test("답변 모드 선택 표시는 data-indicator가 붙은 그룹 안에서 버튼 글자 아래에 그린다", () => {
   const { css, rule } = indicatorCss();
-  // 기본 규칙은 그대로 남는다.
-  assert.match(rule('.mode-button[aria-pressed="true"]'), /background:\s*var\(--color-school-blue\)/);
-  assert.match(rule('.mode-deep[aria-pressed="true"]'), /background:\s*var\(--color-yellow\)/);
-  assert.match(rule('.tab[aria-current="page"]'), /border-top-color:\s*var\(--color-school-blue\)/);
   // 표식 content는 [data-indicator] 아래에서만 만든다.
   for (const [, selector] of css.matchAll(/([^{}]*::before[^{}]*)\{[^{}]*content:/g)) {
     if (!/mode-group|tab-bar/.test(selector)) continue;
     for (const part of selector.split(",")) assert.match(part, /\[data-indicator\]::before/, part.trim());
   }
-  const mark = rule(".mode-group[data-indicator]::before,\n.tab-bar[data-indicator]::before");
+  const mark = rule(".mode-group[data-indicator]::before");
   assert.match(mark, /content:\s*""/);
   assert.match(mark, /position:\s*absolute/);
   assert.match(mark, /left:\s*var\(--indicator-left, 0px\);\s*right:\s*var\(--indicator-right, 0px\);/);
@@ -645,8 +736,6 @@ test("선택 표시: data-indicator가 없으면 ::before를 만들지 않아 �
   const group = rule(".mode-group");
   assert.match(group, /position:\s*relative/);
   assert.match(group, /isolation:\s*isolate/, "z-index -1 표식이 세그먼트 바탕 밑으로 빠지지 않는다");
-  // 아래 탭: 고정된 .tab-bar 자신이 표식의 기준 상자다. fixed도 relative처럼 절대 위치 ::before를 padding 상자에
-  // 놓고, z-index: 3이 표식(z-index: -1)의 쌓임 맥락을 만든다. 래퍼를 두지 않고 relative로 덮지도 않는다.
   assert.match(rule(".tab-bar"), /position:\s*fixed;\s*right:\s*0;\s*bottom:\s*0;\s*left:\s*0;\s*z-index:\s*3;/);
   assert.doesNotMatch(css, /tab-dock/, "래퍼 규칙을 두지 않는다");
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -658,17 +747,15 @@ test("선택 표시: data-indicator가 없으면 ::before를 만들지 않아 �
   // 전환 도중 방향이 어긋나 두 끝이 교차해도 표식이 0폭으로 사라지지 않는다. 안착 폭(버튼 44px, 320px 화면 탭 64px)보다 작다.
   const minWidth = Number(mark.match(/min-width:\s*(\d+)px/)?.[1]);
   assert.ok(minWidth > 0 && minWidth < 44, `표식 최소 폭 ${minWidth}px`);
-  assert.match(rule(".tab-bar[data-indicator]::before"), /top:\s*0;\s*height:\s*3px;\s*background:\s*var\(--color-school-blue\)/);
-  assert.match(rule('.tab-bar[data-indicator="ready"] .tab[aria-current="page"]'), /border-top-color:\s*transparent/);
   const pressed = rule('.mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"]');
   assert.match(pressed, /background:\s*transparent;\s*border-color:\s*transparent;/);
-  // instant: 표식은 좌표에만 미리 놓이고 보이지 않으며, 버튼 채움과 탭 위 선은 기존 규칙 그대로다.
+  // instant에서는 좌표를 설정하고 ready가 되면 표식을 보여 준다.
   assert.match(mark, /opacity:\s*0/);
-  assert.match(rule('.mode-group[data-indicator="ready"]::before,\n.tab-bar[data-indicator="ready"]::before'), /opacity:\s*1/);
+  assert.match(rule('.mode-group[data-indicator="ready"]::before'), /opacity:\s*1/);
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     for (const part of selector.split(",").map((text) => text.trim())) {
       if (!/\.(?:mode-group|tab-bar)\[data-indicator/.test(part)) continue;
-      // 표식 안쪽 버튼·탭을 바꾸는 규칙(기존 채움·글자색·위 선 덮어쓰기)은 ready에서만 건다.
+      // 표식이 보이는 ready에서 버튼에 적용한 강조를 바꾼다.
       // 버튼 자체 전환을 끄는 규칙은 instant에도 걸려야 하므로 예외다.
       if (/\s\.(?:mode-button|mode-deep|tab)(?![\w-])/.test(part) && body.trim() !== "transition: none;") {
         assert.match(part, /\[data-indicator="ready"\]/, `instant에서 기존 강조를 바꾸지 않는다: ${part}`);
@@ -676,19 +763,15 @@ test("선택 표시: data-indicator가 없으면 ::before를 만들지 않아 �
       if (/opacity:\s*1/.test(body)) assert.match(part, /\[data-indicator="ready"\]/, `표식은 ready에서만 보인다: ${part}`);
     }
   }
-  // 세그먼트 색은 :has로만 고르고 모드용 속성을 따로 두지 않는다.
-  assert.match(rule('.mode-group[data-indicator]:has(.mode-deep[aria-pressed="true"])::before'), /border-color:\s*var\(--color-text\)/);
   assert.doesNotMatch(css, /data-indicator-mode|data-mode=/);
   // 표식 규칙은 기존 변수만 쓴다.
-  const block = css.slice(css.indexOf(".mode-group,\n.tab-bar {"), css.indexOf(".qa-defs {"));
+  const block = css.slice(css.lastIndexOf("\n.mode-group {"), css.indexOf(".qa-defs {"));
   assert.doesNotMatch(block, /#[\da-f]{3,8}\b|rgba?\(|url\(|gradient|backdrop-filter/i);
   // 글자 굵기가 바뀌면 버튼 폭이 달라져 잰 좌표와 어긋난다.
   assert.doesNotMatch(block, /font-weight/);
 });
 
-// 표식은 JS가 data-indicator를 붙이는 그 탭 막대의 ::before다. 마크업에 탭 막대가 하나뿐이고 body 바로 아래에
-// 있어야 fixed 기준 상자와 표식 좌표(getBoundingClientRect 차이)가 같은 상자를 가리킨다.
-test("선택 표시: 아래 탭 표식은 마크업의 고정 탭 막대 하나 안에서 그린다", () => {
+test("본문 다음에 다섯 개의 하단 탭을 둔다", () => {
   const html = read("index.html").replace(/\r\n/g, "\n");
   assert.equal((html.match(/class="tab-bar"/g) ?? []).length, 1);
   assert.match(html, /<\/main>\s*<nav class="tab-bar"[^>]*>[\s\S]*?<\/nav>/, "본문 다음 body 바로 아래의 nav");
@@ -699,7 +782,7 @@ test("선택 표시: 아래 탭 표식은 마크업의 고정 탭 막대 하나 
 
 test("선택 표시: 가는 쪽 모서리가 먼저 출발하고 지연과 시간의 합이 300ms 미만이다", () => {
   const { css, rule } = indicatorCss();
-  const tokens = rule(".mode-group,\n.tab-bar");
+  const tokens = rule(".mode-group");
   const duration = toMs(tokens.match(/--indicator-duration:\s*([^;]+);/)[1]);
   const lag = toMs(tokens.match(/--indicator-lag:\s*([^;]+);/)[1]);
   const trailMs = toMs(tokens.match(/--indicator-trail:\s*([^;]+);/)[1]);
@@ -714,7 +797,7 @@ test("선택 표시: 가는 쪽 모서리가 먼저 출발하고 지연과 시�
 
   const transitionOf = (selector) => Object.fromEntries(rule(selector).match(/transition:\s*([^;]+);/)[1]
     .split(/,\s*(?![^()]*\))/).map((part) => part.trim().split(/\s+/)).map(([prop, ...rest]) => [prop, rest.join(" ")]));
-  const both = (suffix) => `.mode-group[data-indicator="ready"]${suffix}::before,\n.tab-bar[data-indicator="ready"]${suffix}::before`;
+  const both = (suffix) => `.mode-group[data-indicator="ready"]${suffix}::before`;
   const lead = "var(--indicator-duration) var(--indicator-ease)";
   // 뒤 모서리: --indicator-lag 지연 뒤 --indicator-trail 동안 움직인다.
   const trail = "var(--indicator-trail) var(--indicator-ease) var(--indicator-lag)";
@@ -732,7 +815,7 @@ test("선택 표시: 가는 쪽 모서리가 먼저 출발하고 지연과 시�
   // 방향이 없는 ready 규칙은 두 모서리를 같이 옮기고, 지연은 방향 규칙의 뒤 모서리에만 있다.
   const delayed = [...css.matchAll(/([^{}]+)\{[^{}]*var\(--indicator-lag\)[^{}]*\}/g)]
     .flatMap(([, selector]) => selector.split(",").map((part) => part.trim()));
-  assert.ok(delayed.length === 4 && delayed.every((part) => /\[data-indicator-dir="(?:forward|back)"\]/.test(part)), delayed.join(" | "));
+  assert.ok(delayed.length === 2 && delayed.every((part) => /\[data-indicator-dir="(?:forward|back)"\]/.test(part)), delayed.join(" | "));
 });
 
 // cubic-bezier(x1, y1, x2, y2)를 이분법으로 푼다(x가 단조 증가하므로 수렴한다).
@@ -766,11 +849,11 @@ function linearEasing(source) {
 
 test("선택 표시: 전환 도중 다시 고르면 맞는 방향은 늘어나고, 어긋난 방향도 표식이 사라지지 않는다", () => {
   const { css, rule } = indicatorCss();
-  const tokens = rule(".mode-group,\n.tab-bar");
+  const tokens = rule(".mode-group");
   const duration = toMs(tokens.match(/--indicator-duration:\s*([^;]+);/)[1]);
   const lag = toMs(tokens.match(/--indicator-lag:\s*([^;]+);/)[1]);
   const trailMs = toMs(tokens.match(/--indicator-trail:\s*([^;]+);/)[1]);
-  const minWidth = Number(rule(".mode-group[data-indicator]::before,\n.tab-bar[data-indicator]::before")
+  const minWidth = Number(rule(".mode-group[data-indicator]::before")
     .match(/min-width:\s*(\d+)px/)[1]);
   const eases = {
     "cubic-bezier": cubicBezier(...tokens.match(/cubic-bezier\(([^)]+)\)/)[1].split(",").map(Number)),
@@ -834,7 +917,7 @@ test("선택 표시: linear() 스프링은 @supports 안에서만 쓰고 넘침�
   const supports = [...css.matchAll(/@supports \(transition-timing-function: linear\(0, 1\)\)\s*\{([\s\S]*?)\n\}/g)];
   assert.equal(supports.length, 1);
   const inside = supports[0][1];
-  assert.match(inside, /^\s*\.mode-group,\s*\.tab-bar\s*\{/);
+  assert.match(inside, /^\s*\.mode-group\s*\{/);
   const outside = css.replace(supports[0][0], "");
   assert.doesNotMatch(outside, /linear\(/, "@supports 밖에는 linear()가 없다");
   const points = inside.match(/--indicator-ease:\s*linear\(([^)]+)\)/)[1].split(",").map((part) => part.trim().split(/\s+/));
@@ -859,10 +942,8 @@ test("선택 표시: 안착과 전환 중 글자 4.5:1, 표식 경계 3:1을 라
   const value = (selector, prop) => rule(selector).match(new RegExp(`(?:^|[\\s;{])${prop}:\\s*([^;]+);`))?.[1].trim();
   const groupBack = value(".mode-group", "background");
   const fill = value(".mode-group[data-indicator]::before", "background");
-  const fastEdge = value(".mode-group[data-indicator]::before", "border").replace(/^2px solid\s+/, "");
-  const deepEdge = value('.mode-group[data-indicator]:has(.mode-deep[aria-pressed="true"])::before', "border-color");
-  const fastInk = value('.mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"]', "color");
-  const deepInk = value('.mode-group[data-indicator="ready"] .mode-deep[aria-pressed="true"]', "color");
+  const indicatorEdge = value(".mode-group[data-indicator]::before", "border").replace(/^2px solid\s+/, "");
+  const selectedInk = value('.mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"]', "color");
   // 움직이는 2px 좌우 경계는 같은 색 글자 뒤를 지나간다. 글자 획을 채움색 1px 테두리로 감싸 경계선과 떼어 놓으므로
   // 겹치는 순간에도 글자는 채움색 위의 대비(아래 반복문)를 유지한다.
   const halo = value('.mode-group[data-indicator="ready"] .mode-button', "text-shadow")?.replace(/\s+/g, " ");
@@ -882,7 +963,6 @@ test("선택 표시: 안착과 전환 중 글자 4.5:1, 표식 경계 3:1을 라
   assert.ok(edgeWidth <= 2, `경계 ${edgeWidth}px`);
   const idleInk = value(".mode-button", "color");
   const tabBack = value(".tab-bar", "background");
-  const tabLine = value(".tab-bar[data-indicator]::before", "background");
   const tabInk = value('.tab[aria-current="page"]', "color");
   const tabIdle = value(".tab", "color");
   // 음각양각은 그림자만 바꾸고 색 토큰을 다시 정의하지 않으므로 라이트·다크 대비가 그대로 적용된다.
@@ -893,13 +973,10 @@ test("선택 표시: 안착과 전환 중 글자 4.5:1, 표식 경계 3:1을 라
   for (const [mode, resolve] of palettes()) {
     // 전환 중 표식은 새로 고른 버튼 아래에 아직 없고 떠나는 버튼 아래에 남는다. 그래서 모든 버튼 글자를 두 면 모두에서 본다.
     for (const face of [groupBack, fill]) {
-      for (const ink of [fastInk, deepInk, idleInk]) assertContrast(resolve(ink), resolve(face), 4.5, `${mode} ${ink} on ${face}`);
-      for (const edge of [fastEdge, deepEdge]) assertContrast(resolve(edge), resolve(face), 3, `${mode} edge ${edge} on ${face}`);
+      for (const ink of [selectedInk, idleInk]) assertContrast(resolve(ink), resolve(face), 4.5, `${mode} ${ink} on ${face}`);
+      assertContrast(resolve(indicatorEdge), resolve(face), 3, `${mode} indicator edge on ${face}`);
     }
-    assertContrast(resolve(tabLine), resolve(tabBack), 3, `${mode} tab line`);
     for (const ink of [tabInk, tabIdle]) assertContrast(resolve(ink), resolve(tabBack), 4.5, `${mode} tab ${ink}`);
-    // 빠르게와 깊이 생각의 경계색은 서로 달라야 모드가 구분된다.
-    assert.notEqual(resolve(fastEdge), resolve(deepEdge), `${mode} 모드 경계색`);
   }
 });
 
@@ -910,7 +987,7 @@ test("선택 표시: 설계 문서에 웹 화면이 맞출 시간·곡선·토�
   const next = design.indexOf("\n## ", at + 1);
   const section = design.slice(at, next === -1 ? undefined : next);
   const { rule, css } = indicatorCss();
-  const tokens = rule(".mode-group,\n.tab-bar");
+  const tokens = rule(".mode-group");
   for (const name of ["duration", "lag", "trail"]) {
     const declared = tokens.match(new RegExp(`--indicator-${name}:\\s*([^;]+);`))[1].trim();
     assert.ok(section.includes(`\`--indicator-${name}: ${declared}\``), `${name} ${declared}`);

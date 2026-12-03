@@ -475,7 +475,7 @@ test("index.html: 인라인 스크립트·style·외부 자원 없음, manifest�
   assert.deepEqual([...html.matchAll(/https?:\/\/[^\s"';]+/g)].map((m) => m[0]), CONNECT_ORIGINS);
 
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/);
-  assert.match(html, /<html lang="ko">/);
+  assert.match(html, /<html\b[^>]*\slang="ko"[^>]*>/);
   assert.match(html, /name="viewport"/);
   assert.deepEqual(
     [...html.matchAll(/<a class="tab" href="(#\/[a-z]+)" data-tab="([a-z]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2], m[3]]),
@@ -499,7 +499,7 @@ test("index.html: 인라인 스크립트·style·외부 자원 없음, manifest�
 
 test("app.css: 지정 색, 기기 글꼴, 44px, 포커스, 움직임 줄이기, 외부 자원 없음", () => {
   const css = read("../web/assets/app.css");
-  for (const color of ["#0A2540", "#005B96", "#00A3D9", "#FFD100", "#F5F8FC"]) {
+  for (const color of ["#E7ECF4", "#16253B", "#4E5F78", "#005B96", "#1B2432", "#E6ECF5", "#A3B2C7", "#5CC4F0"]) {
     assert.ok(css.toUpperCase().includes(color), color);
   }
   assert.match(css, /--touch:\s*44px/);
@@ -516,10 +516,9 @@ test("app.css: 키보드 포커스 표시가 카드·입력칸·타일 그림자
     selector: m[1].trim().replace(/^@media[^{]*$/, "").trim(),
     body: m[2],
   }));
-  const focusRules = rules.filter((r) => /:focus-visible/.test(r.selector));
+  const focusRules = rules.filter((r) => r.selector === ":focus-visible");
   assert.equal(focusRules.length, 1, "공통 포커스 규칙은 하나");
   const [focus] = focusRules;
-  assert.equal(focus.selector, ":focus-visible");
   assert.match(focus.body, /outline:\s*var\(--focus-width\)\s+solid\s+var\(--focus-color\)/);
   assert.doesNotMatch(focus.body, /box-shadow/, "그림자는 다른 규칙에 덮이므로 포커스에 쓰지 않는다");
   assert.equal(rules.at(-1), focus, "포커스 규칙은 파일 맨 끝");

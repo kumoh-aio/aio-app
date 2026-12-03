@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="neumorphic">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://kumoh-campus.onrender.com https://api.github.com; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F5F8FC" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0B1626" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#E7ECF4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1B2432" media="(prefers-color-scheme: dark)">
   <meta name="description" content="금오공대 학사 행정 AI 아이오(AIO)">
   <title>아이오 · 금오공대 학사 행정</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -17,6 +17,15 @@
 <body>
   <header class="app-header">
     <p class="app-title"><span class="app-name">아이오</span> <span class="app-sub">금오공대 학사 행정</span></p>
+    <button type="button" id="theme-toggle" class="theme-toggle" aria-label="다크 모드로 바꾸기">
+      <svg class="theme-icon-sun" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+      </svg>
+      <svg class="theme-icon-moon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20.8 15A9 9 0 0 1 9 3.2 9 9 0 1 0 20.8 15Z"/>
+      </svg>
+    </button>
   </header>
 
   <main id="main" class="app-main">
@@ -58,8 +67,8 @@
             <fieldset class="appearance-group">
               <legend>입체 효과</legend>
               <div class="appearance-options">
-                <label class="appearance-option"><input type="radio" name="appearance-effect" data-appearance="effect" value="basic" checked aria-checked="true">기본</label>
-                <label class="appearance-option"><input type="radio" name="appearance-effect" data-appearance="effect" value="neumorphic" aria-checked="false">음각양각</label>
+                <label class="appearance-option"><input type="radio" name="appearance-effect" data-appearance="effect" value="neumorphic" checked aria-checked="true">음각양각</label>
+                <label class="appearance-option"><input type="radio" name="appearance-effect" data-appearance="effect" value="basic" aria-checked="false">평면</label>
               </div>
             </fieldset>
           </div>
