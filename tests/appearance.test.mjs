@@ -2286,6 +2286,16 @@ test("설계 문서 화면 표는 평면·음각양각 열과 실제 바로가�
   }
   assert.match(read("assets/home.mjs"), /className: "card campus-link"/);
 
+  // 채팅 입력창(.ask-input.chat-input)은 평면에서 컨트롤 경계, 음각양각에서 --shadow-input(오목)을 받는다.
+  // 음각양각 입력 줄(.chat-form-row)도 따로 오목하다.
+  const chat = rows["아이오 AI 채팅"];
+  assert.ok((chat.flat.match(/([^,]+)은 컨트롤 경계/)?.[1].trim().split("·") ?? []).includes("입력창"), "평면 채팅 입력창 컨트롤 경계");
+  assert.deepEqual(chat.raised.match(/([^,]+)은 오목/)?.[1].trim().split("·"), ["입력 줄", "입력창"], "음각양각 채팅 오목");
+  assert.match(read("assets/chat-view.mjs"), /className: "ask-input chat-input"/);
+  assert.match(css, /\n\.ask-input \{[^}]*border:\s*var\(--border-control\);[^}]*box-shadow:\s*var\(--shadow-input\);/);
+  assert.match(css, /html\[data-theme="neumorphic"\] \{[^}]*--shadow-input:\s*var\(--shadow-recessed\);/);
+  assert.match(css, /html\[data-theme="neumorphic"\] \.chat-form-row \{[^}]*box-shadow:\s*var\(--shadow-recessed\);/);
+
   for (const gone of ["기본판", "뉴모피즘", "검색", "남색", "학점 요약", "○○", "/130", "양각,", "음각,"]) {
     assert.ok(!lines.join("\n").includes(gone), `화면 표의 옛 설명: ${gone}`);
   }
