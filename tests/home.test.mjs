@@ -585,7 +585,7 @@ test("index.html: 인라인 스크립트·style·외부 자원 없음, manifest�
 
 test("app.css: 지정 색, 기기 글꼴, 44px, 포커스, 움직임 줄이기, 외부 자원 없음", () => {
   const css = read("../web/assets/app.css");
-  for (const color of ["#E7ECF4", "#16253B", "#4E5F78", "#005B96", "#1B2432", "#E6ECF5", "#A3B2C7", "#5CC4F0"]) {
+  for (const color of ["#EEF1F6", "#16253B", "#4E5F78", "#005B96", "#20232E", "#F1EBDD", "#B7AF9F", "#F2C14E"]) {
     assert.ok(css.toUpperCase().includes(color), color);
   }
   assert.match(css, /--touch:\s*44px/);

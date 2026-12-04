@@ -3,7 +3,7 @@ const settings = {
   effect: { key: "aio.appearance.effect.v1", values: ["neumorphic", "basic"] },
 };
 
-const themeColors = { light: "#E7ECF4", dark: "#1B2432" };
+const themeColors = { light: "#EEF1F6", dark: "#20232E" };
 
 function restore(storage, { key, values }) {
   try {
