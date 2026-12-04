@@ -993,9 +993,10 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.doesNotMatch(bubble, /#[\da-f]{3,8}\b|--color-navy/i, "남색 통짜 말풍선을 쓰지 않는다");
   const raised = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\)\s*\{\s*border-color:\s*transparent;\s*box-shadow:\s*var\(--shadow-raised\);/)?.[1] ?? "";
   const raisedList = raised.split(",").map((part) => part.trim());
-  for (const selector of [".chip", ".chat-plus", "[data-demo-form] button", ".calendar-nav button", ".calendar-viewswitch button"]) {
+  for (const selector of [".chip", ".chat-plus", "[data-demo-form] button:where(:enabled)", ".calendar-nav button", ".calendar-viewswitch button"]) {
     assert.ok(raisedList.includes(selector), `${selector} 볼록`);
   }
+  assert.ok(!raisedList.includes("[data-demo-form] button"), "비활성 버튼에는 볼록 그림자가 없다");
   assert.match(css, /\.button-primary,\s*\.button-secondary\s*\{\s*min-height:\s*var\(--touch\);/);
   assert.match(rule(".button-secondary"), /border:\s*1px solid var\(--color-school-blue\);/);
   const secondary = rule('html[data-theme="neumorphic"] .button-secondary');
@@ -1043,6 +1044,33 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.doesNotMatch(screens, /#[\da-f]{3,8}\b|rgba?\(|gradient|backdrop-filter/i);
   const neumorphic = css.slice(css.indexOf('html[data-theme="neumorphic"] {'), css.indexOf(".appearance-option:has(input:focus-visible)"));
   assert.doesNotMatch(neumorphic, /#[\da-f]{3,8}\b|rgba?\(|gradient|backdrop-filter/i);
+});
+
+test("졸업 시연 버튼은 비활성 그림자 없이 대비와 터치 크기를 지킨다", () => {
+  const { css, rule } = indicatorCss();
+  const controls = rule("[data-demo-form] :is(select, button),\n.calendar-controls select");
+  const disabled = rule("[data-demo-form] button:disabled");
+  assert.match(disabled, /color:\s*var\(--color-text-muted\);/);
+  assert.match(disabled, /cursor:\s*not-allowed;/);
+  assert.doesNotMatch(disabled, /(?:box-shadow|border|opacity)\s*:/);
+  assert.doesNotMatch(controls, /box-shadow\s*:/);
+  assert.match(css, /--touch:\s*44px;/);
+  assert.match(controls, /min-width:\s*var\(--touch\);/);
+  assert.match(controls, /min-height:\s*var\(--touch\);/);
+  assert.match(controls, /border:\s*var\(--border-control\);/);
+  assert.match(css, /--border-control:\s*1px solid var\(--color-control-border\);/);
+
+  const activeInk = controls.match(/\bcolor:\s*([^;]+);/)?.[1];
+  const disabledInk = disabled.match(/\bcolor:\s*([^;]+);/)?.[1];
+  const input = controls.match(/\bbackground:\s*([^;]+);/)?.[1];
+  assert.equal(input, "var(--surface-input)");
+  for (const [mode, resolve] of palettes()) {
+    for (const face of ["var(--color-paper)", input]) {
+      assertContrast(resolve(activeInk), resolve(face), 4.5, `${mode} enabled on ${face}`);
+      assertContrast(resolve(disabledInk), resolve(face), 4.5, `${mode} disabled on ${face}`);
+      assertContrast(resolve("var(--color-control-border)"), resolve(face), 3, `${mode} flat border on ${face}`);
+    }
+  }
 });
 
 test("손글씨 패드의 평면 경계와 음각양각 상태는 공통 토큰을 따른다", () => {
@@ -1141,7 +1169,7 @@ test("음각양각에서 활성 볼록 컨트롤을 누르는 동안 오목하�
   assert.deepEqual(controls, [
     ".theme-toggle", ".tile", ".faq-item", ".campus-link", ".button-primary",
     ".button-secondary", ".appearance-option", ".tab", ".chip", ".chat-plus",
-    "[data-demo-form] button", ".calendar-nav button", ".calendar-viewswitch button",
+    "[data-demo-form] button:where(:enabled)", ".calendar-nav button", ".calendar-viewswitch button",
     ".turn-action:where(:enabled)", ".version-step:where(:enabled)",
     ".release-update .release-update-later",
   ]);

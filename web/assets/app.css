@@ -1220,6 +1220,11 @@ html[data-theme="neumorphic"] .grad-bar {
   cursor: pointer;
 }
 
+[data-demo-form] button:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
 /* 시연 로그인 줄: 선택 상자가 남은 폭을 차지하고, 좁은 폭에서는 버튼이 다음 줄로 내려간다. */
 [data-demo-form] {
   display: flex;
@@ -1615,7 +1620,7 @@ html[data-theme="neumorphic"] .tab[aria-current="page"] {
 /* 아이오·졸업·일정 화면. 말풍선·답변 카드·일정 카드는 .card·--shadow-card로 이미 볼록하고,
    여기서는 테두리를 쓰던 칩·버튼을 볼록으로, 입력 줄·고른 날을 오목으로 바꾼다. */
 html[data-theme="neumorphic"] :is(
-  .chip, .chat-plus, [data-demo-form] button,
+  .chip, .chat-plus, [data-demo-form] button:where(:enabled),
   .calendar-nav button, .calendar-viewswitch button,
   .turn-action:where(:enabled), .version-step:where(:enabled), .release-update button
 ) {
@@ -1683,7 +1688,7 @@ html[data-theme="neumorphic"] .button-secondary {
 html[data-theme="neumorphic"] :is(
   .theme-toggle, .tile, .faq-item, .campus-link, .button-primary,
   .button-secondary, .appearance-option, .tab,
-  .chip, .chat-plus, [data-demo-form] button,
+  .chip, .chat-plus, [data-demo-form] button:where(:enabled),
   .calendar-nav button, .calendar-viewswitch button,
   .turn-action:where(:enabled), .version-step:where(:enabled), .release-update .release-update-later
 ):where(:not(.chat-send):not(:disabled):not([aria-disabled="true"])):active {
