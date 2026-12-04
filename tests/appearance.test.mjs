@@ -516,9 +516,13 @@ test("통합 달력 보기: 목록·고른 날 공통 카드 렌더러가 분류
   const renderer = source.match(/^([ \t]*)(?:export\s+)?function renderEvent\s*\([^)]*\)\s*\{([\s\S]*?)\r?\n\1\}/m);
   assert.ok(renderer, "목록과 고른 날 목록이 함께 쓰는 renderEvent 함수");
   const body = renderer[2];
-  assert.match(body, /calendar-event/, "renderEvent가 일정 카드를 만든다");
+  assert.match(body, /element\("article", `card calendar-event\b/, "일정 카드는 공통 카드 스타일을 쓴다");
+  assert.match(source, /const list = element\("div", "calendar-list"\)/);
+  assert.match(source, /list\.replaceChildren\(\.\.\.events\.map\(renderEvent\)\)/);
+  assert.match(source, /dayList = element\("div", "calendar-day-list"\)/);
+  assert.match(source, /dayList\.append\(\.\.\.matches\.map\(renderEvent\)\)/);
   assert.match(body, /calendar-cat-|categor|classif/i,
-    "같은 날 가상 시험·휴일 카드도 분류 클래스를 받아야 목록 보기와 고른 날 목록의 왼쪽 선이 분류색이 된다");
+    "목록 보기와 고른 날 목록의 일정 카드에 분류 클래스를 붙인다");
 });
 
 test("통합 달력 보기: 격자 첫 행에 일~토 요일 머리를 그린다", (t) => {
@@ -992,7 +996,7 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.match(bubble, /color:\s*var\(--color-text\)/);
   assert.doesNotMatch(bubble, /#[\da-f]{3,8}\b|--color-navy/i, "남색 통짜 말풍선을 쓰지 않는다");
   const raised = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\)\s*\{\s*border-color:\s*transparent;\s*box-shadow:\s*var\(--shadow-raised\);/)?.[1] ?? "";
-  const raisedList = raised.split(",").map((part) => part.trim());
+  const raisedList = cssSplitTop(raised, ",");
   for (const selector of [".chip:where(:enabled)", ".chat-plus", "[data-demo-form] button:where(:enabled)", ".calendar-nav button", ".calendar-viewswitch button"]) {
     assert.ok(raisedList.includes(selector), `${selector} 볼록`);
   }
@@ -1004,14 +1008,19 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.match(secondary, /border:\s*0;\s*box-shadow:\s*var\(--shadow-raised\);/);
 
   const recessed = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\)\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/)?.[1] ?? "";
-  assert.match(recessed, /\.calendar-viewswitch button\[aria-pressed="true"\]/);
-  // :is()의 최대 인자 특이도가 오목 규칙을 최소 (0,5,1)로 만든다.
-  assert.match(recessed, /\.mode-group:not\(\[data-indicator="ready"\]\) \.mode-button\[aria-pressed="true"\]/);
-  // 볼록 규칙의 인자는 클래스 또는 속성 하나와 선택적 button 요소를 가진다.
-  for (const selector of raisedList) {
-    assert.match(selector, /^(?:\.[\w-]+|\[[\w-]+\])(?: button)?(?::where\(:enabled\))?$/);
+  const recessedList = cssSplitTop(recessed, ",");
+  for (const selector of [
+    '.calendar-viewswitch button[aria-pressed="true"]',
+    ".calendar-controls select",
+    ".appearance-option:has(input:checked)",
+    '.mode-group:not([data-indicator="ready"]) .mode-button[aria-pressed="true"]',
+  ]) {
+    assert.ok(recessedList.includes(selector), selector);
   }
-  assert.ok(css.indexOf(recessed) < css.indexOf(raised), "뒤에 선언된 볼록보다 오목의 특이도가 높다");
+  const specificity = (list) => selectorSpecificity(parseComplex(
+    'html[data-theme="neumorphic"] :is(' + list + ')',
+  ));
+  assert.ok(specificity(recessed) > specificity(raised), "선택한 보기 버튼은 볼록보다 오목 규칙의 특이도가 높다");
   assert.match(rule('html[data-theme="neumorphic"] .chat-form-row'), /box-shadow:\s*var\(--shadow-recessed\)/);
   // 입력칸도 오목이다. 채팅 입력칸은 .ask-input을 함께 달아 --shadow-input(음각양각에서 오목)을 받고,
   // 그 그림자를 다른 값으로 덮는 규칙이 없어야 한다.
@@ -1027,7 +1036,6 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   const effect = css.match(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/)?.[1] ?? "";
   assert.match(effect, /--shadow-card:\s*var\(--shadow-raised\)/);
   assert.match(rule(".card"), /box-shadow:\s*var\(--shadow-card\)/);
-  assert.match(read("assets/calendar-view.mjs"), /"article", `card calendar-event/, "일정 카드는 .card");
   assert.match(read("assets/chat-view.mjs"), /className: "card answer-card"/, "답변 카드는 .card");
   // 졸업 시연 로그인: 볼록 카드 안 오목 선택 상자, 좁은 폭에서 버튼이 다음 줄로 내려간다.
   assert.match(read("assets/demo-login.mjs"), /panel\.className = "card";/);
@@ -2494,7 +2502,7 @@ test("설계 문서 화면 표는 평면·음각양각 열과 실제 바로가�
     assert.equal(cells(line).length, 4, line);
     return [screen, { parts, flat, raised }];
   }));
-  assert.deepEqual(Object.keys(rows), ["홈", "아이오 AI 채팅", "졸업 요건 진단"]);
+  assert.deepEqual(lines.slice(2).map((line) => cells(line)[0]), ["홈", "아이오 AI 채팅", "졸업 요건 진단", "일정", "더보기"]);
 
   // 이름 안에 가운데점이 있어 바로가기는 쉼표로 나눈다. 순서도 home.mjs SHORTCUTS와 같다.
   const shortcuts = rows["홈"].parts.match(/바로가기 (\d)칸\(([^)]+)\)/);
@@ -2532,7 +2540,54 @@ test("설계 문서 화면 표는 평면·음각양각 열과 실제 바로가�
   assert.match(css, /html\[data-theme="neumorphic"\] \{[^}]*--shadow-input:\s*var\(--shadow-recessed\);/);
   assert.match(css, /html\[data-theme="neumorphic"\] \.chat-form-row \{[^}]*box-shadow:\s*var\(--shadow-recessed\);/);
 
+  const calendar = rows["일정"];
+  assert.match(calendar.parts, /학년도·학기 선택, 달력·목록 전환, 월 이동, 월 달력, 선택한 날의 일정 목록과 일정 카드/);
+  assert.match(calendar.flat, /선택 상자·보기 버튼·월 이동 버튼은 컨트롤 경계, 선택한 보기 버튼은 강조색 글자와 경계, 일정 카드는 카드 경계/);
+  assert.match(calendar.flat, /외곽선·격자선과 주말 배경색[^.]*\. 오늘은 날짜 숫자 안쪽 1px 강조선, 선택한 날은 칸 안쪽 2px 강조선/);
+  assert.match(calendar.raised, /월 달력·일정 카드·월 이동 버튼·선택하지 않은 보기 버튼은 볼록, 선택 상자·선택한 보기 버튼·선택한 날짜 칸은 오목/);
+  assert.match(calendar.raised, /격자선과 주말 배경색은 걷고 오늘의 1px 강조선은 남긴다/);
+
+  const more = rows["더보기"];
+  assert.match(more.parts, /화면 설정\(색 모드·입체 효과 선택\), Android·Chrome과 iPhone·Safari 설치 안내/);
+  assert.match(more.flat, /설정·설치 카드는 카드 경계, 옵션은 컨트롤 경계, 선택한 옵션은 강조색 글자와 경계/);
+  assert.match(more.raised, /설정·설치 카드와 선택하지 않은 옵션은 볼록, 선택했거나 누르는 중인 옵션은 오목/);
+
+  const { rule } = indicatorCss();
+  for (const selector of [
+    ".calendar-viewswitch button,\n.calendar-nav button",
+    "[data-demo-form] :is(select, button),\n.calendar-controls select",
+    ".appearance-option",
+  ]) {
+    assert.match(rule(selector), /\bborder:\s*var\(--border-control\);/, selector);
+  }
+  for (const selector of ['.calendar-viewswitch button[aria-pressed="true"]', ".appearance-option:has(input:checked)"]) {
+    assert.match(rule(selector), /border-color:\s*var\(--color-school-blue\);/, selector);
+    assert.match(rule(selector), /^\s*color:\s*var\(--color-school-blue\);/m, selector);
+  }
+  assert.match(rule(".card"), /\bborder:\s*var\(--border-card\);/);
+  assert.match(rule(".appearance-option"), /box-shadow:\s*var\(--shadow-card\);/);
+  assert.match(rule(".calendar-month"), /\bborder:\s*1px solid var\(--calendar-line\);/);
+  assert.match(rule(".calendar-week + .calendar-week"), /border-top:\s*1px solid var\(--calendar-line\);/);
+  assert.match(rule('.calendar-day + .calendar-day,\n.calendar-week > [role="columnheader"] + [role="columnheader"]'),
+    /border-left:\s*1px solid var\(--calendar-line\);/);
+
   for (const gone of ["기본판", "뉴모피즘", "검색", "남색", "학점 요약", "○○", "/130", "양각,", "음각,"]) {
     assert.ok(!lines.join("\n").includes(gone), `화면 표의 옛 설명: ${gone}`);
+  }
+});
+
+test("더보기 화면은 공통 카드와 색 모드·입체 효과 선택 스타일을 쓴다", () => {
+  const html = read("index.html");
+  const settings = html.match(/<div class="card appearance-card">([\s\S]*?)<\/section>/)?.[1] ?? "";
+  const groups = [...settings.matchAll(/<fieldset class="appearance-group">([\s\S]*?)<\/fieldset>/g)];
+  assert.equal(groups.length, 2);
+  for (const [index, kind] of ["color", "effect"].entries()) {
+    const options = groups[index][1].match(/<div class="appearance-options">([\s\S]*?)<\/div>/)?.[1] ?? "";
+    const radios = [...options.matchAll(/<label class="appearance-option"><input type="radio" name="appearance-(color|effect)" data-appearance="\1" value="([^"]+)"/g)];
+    assert.deepEqual(radios.map(([, name, value]) => [name, value]),
+      (kind === "color" ? ["system", "light", "dark"] : ["neumorphic", "basic"]).map((value) => [kind, value]));
+  }
+  for (const platform of ["android", "ios"]) {
+    assert.ok(html.includes('<section class="card install-card" data-install="' + platform + '"'));
   }
 });
