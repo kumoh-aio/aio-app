@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { mountAppearance } from "../web/assets/appearance.mjs";
+import { SHORTCUTS } from "../web/assets/home.mjs";
 
 const read = (path) => readFileSync(new URL(`../web/${path}`, import.meta.url), "utf8");
 const colorKey = "aio.appearance.color.v1";
@@ -940,6 +941,7 @@ test("설계 문서의 색과 입체 효과 표는 라이트·다크 CSS 토큰�
     "color-paper", "color-surface", "color-raised", "color-text", "color-text-muted",
     "color-school-blue", "color-on-accent", "color-border", "color-control-border",
     "color-yellow", "color-coral", "color-success", "color-warn", "color-error",
+    "color-navy", "color-sky", "color-sky-text",
     "shadow-raised", "shadow-recessed",
   ];
   assert.deepEqual(rows.map(([, token]) => token), expected.map((token) => `--${token}`));
@@ -1833,7 +1835,9 @@ function modeModel(css = indicatorCss().css) {
   const designTable = Object.fromEntries([...readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8")
     .matchAll(/^\| [^|\r\n]+ `--([\w-]+)` \| `([^`]+)` \| `([^`]+)` \|\r?$/gm)]
     .map(([, token, light, dark]) => [token, { light: light.toUpperCase(), dark: dark.toUpperCase() }]));
-  assert.ok(designTable["shadow-recessed"] && designTable["color-school-blue"] && designTable["color-surface"], "설계 문서 색·효과 표");
+  for (const token of ["shadow-recessed", "color-school-blue", "color-surface", "color-navy", "color-sky", "color-sky-text"]) {
+    assert.ok(designTable[token], `설계 문서 색·효과 표: --${token}`);
+  }
   const assertDesignTokens = (theme) => {
     for (const variant of variants) {
       const chain = chainFor({ ...variant, theme, indicator: "ready", pressed: true });
@@ -2240,4 +2244,59 @@ test("선택 표시: 설계 문서에 웹 화면이 맞출 시간·곡선·토�
     assert.ok(section.includes(word), word);
   }
   assert.match(section, /```text[\s\S]*빠르게[\s\S]*깊이 생각[\s\S]*```/, "와이어프레임");
+});
+
+test("설계 문서 화면 표는 평면·음각양각 열과 실제 바로가기·강조색 채움 버튼을 적고 옛 설명이 없다", () => {
+  const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const at = design.indexOf("## 화면 (Stitch 시안)");
+  assert.ok(at >= 0, "화면 절");
+  const next = design.indexOf("\n## ", at + 1);
+  const section = design.slice(at, next === -1 ? undefined : next);
+  const lines = section.split("\n").filter((line) => line.startsWith("| "));
+  assert.equal(lines[0], "| 화면 | 구성 | 평면 | 음각양각 |", "화면 표 열");
+  const cells = (line) => line.slice(2, -2).split(" | ");
+  const rows = Object.fromEntries(lines.slice(2).map((line) => {
+    const [screen, parts, flat, raised] = cells(line);
+    assert.equal(cells(line).length, 4, line);
+    return [screen, { parts, flat, raised }];
+  }));
+  assert.deepEqual(Object.keys(rows), ["홈", "아이오 AI 채팅", "졸업 요건 진단"]);
+
+  // 이름 안에 가운데점이 있어 바로가기는 쉼표로 나눈다. 순서도 home.mjs SHORTCUTS와 같다.
+  const shortcuts = rows["홈"].parts.match(/바로가기 (\d)칸\(([^)]+)\)/);
+  assert.ok(shortcuts, "바로가기 칸 목록");
+  assert.equal(Number(shortcuts[1]), SHORTCUTS.length);
+  assert.deepEqual(shortcuts[2].split(", "), SHORTCUTS.map(({ label }) => label));
+
+  // 질문하기·보내기는 두 효과 모두 강조색 채움이다. CSS에서도 같은 규칙이 채움을 맡는다.
+  for (const effect of ["flat", "raised"]) {
+    assert.match(rows["홈"][effect], /질문하기는 강조색 채움/, `홈 ${effect}`);
+    assert.match(rows["아이오 AI 채팅"][effect], /보내기는 강조색 채움/, `채팅 ${effect}`);
+  }
+  const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css, /\.ask-card \.button-primary,\s*\.chat-send\.button-primary\s*\{[^}]*background:\s*var\(--color-school-blue\);/);
+  assert.match(rows["졸업 요건 진단"].parts, /이수 학점\/요구 학점/);
+
+  // 평면 홈에서 많이 묻는 질문과 캠퍼스 바로가기(.card campus-link)는 .card의 카드 경계 대신 컨트롤 경계를 쓴다.
+  const controlBorder = rows["홈"].flat.match(/([^,]+)은 컨트롤 경계/)?.[1].trim().split("·") ?? [];
+  for (const [name, selector] of [["많이 묻는 질문", ".faq-item"], ["캠퍼스 바로가기", ".campus-link"]]) {
+    assert.ok(controlBorder.includes(name), `평면 홈 컨트롤 경계: ${name}`);
+    assert.match(css, new RegExp(`\\n\\${selector} \\{[^}]*border:\\s*var\\(--border-control\\);`), selector);
+    assert.match(rows["홈"].raised, new RegExp(`${name}[^,]*는 볼록`), `음각양각 홈 볼록: ${name}`);
+  }
+  assert.match(read("assets/home.mjs"), /className: "card campus-link"/);
+
+  // 채팅 입력창(.ask-input.chat-input)은 평면에서 컨트롤 경계, 음각양각에서 --shadow-input(오목)을 받는다.
+  // 음각양각 입력 줄(.chat-form-row)도 따로 오목하다.
+  const chat = rows["아이오 AI 채팅"];
+  assert.ok((chat.flat.match(/([^,]+)은 컨트롤 경계/)?.[1].trim().split("·") ?? []).includes("입력창"), "평면 채팅 입력창 컨트롤 경계");
+  assert.deepEqual(chat.raised.match(/([^,]+)은 오목/)?.[1].trim().split("·"), ["입력 줄", "입력창"], "음각양각 채팅 오목");
+  assert.match(read("assets/chat-view.mjs"), /className: "ask-input chat-input"/);
+  assert.match(css, /\n\.ask-input \{[^}]*border:\s*var\(--border-control\);[^}]*box-shadow:\s*var\(--shadow-input\);/);
+  assert.match(css, /html\[data-theme="neumorphic"\] \{[^}]*--shadow-input:\s*var\(--shadow-recessed\);/);
+  assert.match(css, /html\[data-theme="neumorphic"\] \.chat-form-row \{[^}]*box-shadow:\s*var\(--shadow-recessed\);/);
+
+  for (const gone of ["기본판", "뉴모피즘", "검색", "남색", "학점 요약", "○○", "/130", "양각,", "음각,"]) {
+    assert.ok(!lines.join("\n").includes(gone), `화면 표의 옛 설명: ${gone}`);
+  }
 });
