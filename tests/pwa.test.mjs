@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { inflateSync } from "node:zlib";
 import { ICON_SIZES, iconPng } from "../tools/make-icons.mjs";
 import { createSelectionIndicator } from "../web/assets/selection-indicator.mjs";
+import { createRouter } from "../web/assets/router.mjs";
 const webRoot = new URL("../web/", import.meta.url);
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url));
 const generatedIcons = new Map([
@@ -66,7 +67,7 @@ function worker(scope = "https://example.invalid/app/", fetchResponse = () => "n
     caches: { open: async (name) => { calls.opened.push(name); return cache; },
       keys: async () => ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4",
         "aio-shell-v5", "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10",
-        "aio-shell-v11", "aio-shell-v12", "aio-shell-v13", "aio-shell-v14", "unrelated"],
+        "aio-shell-v11", "aio-shell-v12", "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "unrelated"],
       delete: async (name) => calls.deleted.push(name) },
     fetch: async (request, options) => {
       calls.fetched.push({ request, cache: options?.cache });
@@ -131,12 +132,12 @@ test("precache files exist or are generated icons", async () => {
   }
 });
 
-test("activate removes v0 through v13 app caches and preserves v14 and unrelated caches", async () => {
+test("activate removes v0 through v14 app caches and preserves v15 and unrelated caches", async () => {
   const { events, calls } = worker();
   let pending;
   events.install({ waitUntil: (promise) => { pending = promise; } });
   await pending;
-  assert.deepEqual(calls.opened, ["aio-shell-v14"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v15"]);
   assert.ok(calls.added.includes("https://example.invalid/app/assets/send-icon.mjs"), "send icon module is cached");
   assert.ok(calls.added.includes("https://example.invalid/app/assets/release-update.mjs"), "release update module is cached");
   events.activate({ waitUntil: (promise) => { pending = promise; } });
@@ -144,7 +145,7 @@ test("activate removes v0 through v13 app caches and preserves v14 and unrelated
   assert.deepEqual(calls.deleted,
     ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4", "aio-shell-v5",
       "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10", "aio-shell-v11", "aio-shell-v12",
-      "aio-shell-v13"]);
+      "aio-shell-v13", "aio-shell-v14"]);
   assert.equal(calls.claimed, 1);
 });
 
@@ -238,7 +239,7 @@ test("listed CSS GET refreshes the old shell entry for the next offline load", a
   online = false;
   const offlineCss = await fetchShell(events, request);
   assert.equal(await offlineCss.text(), ".tab-bar::before { content: ''; }");
-  assert.deepEqual(calls.opened, ["aio-shell-v14", "aio-shell-v14"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v15", "aio-shell-v15"]);
 });
 
 test("a shell cache write failure still returns the online response", async () => {
@@ -248,7 +249,7 @@ test("a shell cache write failure still returns the online response", async () =
   cache.match = async () => assert.fail("a successful fetch needs no fallback");
   const request = { url: "https://example.invalid/app/index.html", method: "GET" };
   assert.equal(await fetchShell(events, request), fresh);
-  assert.deepEqual(calls.opened, ["aio-shell-v14"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v15"]);
 });
 
 test("listed GET falls back to the shell cache only when fetch rejects", async () => {
@@ -261,7 +262,7 @@ test("listed GET falls back to the shell cache only when fetch rejects", async (
     return "cached";
   };
   assert.equal(await fetchShell(events, request), "cached");
-  assert.deepEqual(calls.opened, ["aio-shell-v14"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v15"]);
 
   cache.match = async () => undefined;
   await assert.rejects(fetchShell(events, request), (error) => error === offline);
@@ -350,7 +351,7 @@ function bootApp(startRoute, storage = null, { tabBar = null, tabs = [], loadSen
       options.calendar = opts;
       return { refresh: async () => { calls.calendarRefresh += 1; } };
     },
-    createRouter: ({ onRoute }) => {
+    createRouter: tabBar ? createRouter : ({ onRoute }) => {
       options.onRoute = onRoute;
       return {
         start() {
@@ -369,9 +370,26 @@ function bootApp(startRoute, storage = null, { tabBar = null, tabs = [], loadSen
 }
 
 test("rapid tab selections update the indicator and aria-current to the final tab", () => {
+  const listeners = new Map();
+  const hashes = ["#/home"];
+  let historyIndex = 0;
   const ownerDocument = { defaultView: {
     getComputedStyle: () => ({ borderLeftWidth: "0px", borderRightWidth: "0px" }),
-    addEventListener() {},
+    addEventListener: (name, listener) => listeners.set(name, listener),
+    location: {
+      get hash() { return hashes[historyIndex]; },
+      set hash(value) {
+        hashes.splice(++historyIndex, Infinity, value);
+        listeners.get("hashchange")();
+      },
+    },
+    history: {
+      pushState(_state, _unused, hash) { hashes.splice(++historyIndex, Infinity, hash); },
+      back() {
+        historyIndex -= 1;
+        listeners.get("hashchange")();
+      },
+    },
   } };
   const attributes = new Map();
   const style = new Map();
@@ -390,21 +408,33 @@ test("rapid tab selections update the indicator and aria-current to the final ta
     const attributes = new Map([["data-tab", route]]);
     const listeners = new Map();
     return {
+      hash: `#/${route}`,
       getBoundingClientRect: () => ({ left: 12 + index * 51, right: 63 + index * 51, width: 51 }),
       setAttribute: (name, value) => attributes.set(name, value),
       removeAttribute: (name) => attributes.delete(name),
       getAttribute: (name) => attributes.get(name) ?? null,
       addEventListener: (name, listener) => listeners.set(name, listener),
-      click: () => listeners.get("click")({ button: 0 }),
+      click(options) {
+        const event = {
+          button: 0,
+          defaultPrevented: false,
+          preventDefault() { this.defaultPrevented = true; },
+          ...options,
+        };
+        listeners.get("click")(event);
+        return event.defaultPrevented;
+      },
     };
   });
   const { calls, options, roots } = bootApp("home", null, { tabBar, tabs });
   assert.deepEqual([...style], [["--indicator-left", "0px"], ["--indicator-right", "204px"]]);
   assert.deepEqual(transitions, ["instant", "ready"]);
-  for (const index of [3, 0, 4, 1]) {
-    tabs[index].click();
-    options.onRoute({ route: routes[index] });
-  }
+  assert.equal(tabs[2].click({ ctrlKey: true }), false);
+  assert.equal(tabs[3].click({ button: 1 }), false);
+  tabs[4].click({ defaultPrevented: true });
+  assert.deepEqual(hashes, ["#/home"]);
+  for (const index of [3, 0, 4, 1]) assert.equal(tabs[index].click(), true);
+  assert.deepEqual(hashes, ["#/home", "#/calendar", "#/home", "#/more", "#/aio"]);
   assert.deepEqual([...style], [["--indicator-left", "51px"], ["--indicator-right", "153px"]]);
   assert.equal(attributes.get("data-indicator-dir"), "back");
   assert.equal(attributes.get("data-indicator"), "ready");
@@ -412,15 +442,22 @@ test("rapid tab selections update the indicator and aria-current to the final ta
   assert.deepEqual(tabs.map((tab) => tab.getAttribute("aria-current")), [null, "page", null, null, null]);
   assert.equal(calls.focused, roots.get("title-aio"));
 
-  tabs[1].click();
-  options.onRoute({ route: "aio" });
+  assert.equal(tabs[1].click(), true);
+  assert.equal(hashes.length, 5);
   assert.deepEqual([...style], [["--indicator-left", "51px"], ["--indicator-right", "153px"]]);
   assert.equal(attributes.get("data-indicator-dir"), "back");
 
   transitions.length = 0;
-  options.onRoute({ route: "home" });
+  ownerDocument.defaultView.history.back();
   assert.deepEqual(transitions, ["instant", "ready"]);
-  assert.deepEqual(tabs.map((tab) => tab.getAttribute("aria-current")), ["page", null, null, null, null]);
+  assert.deepEqual(tabs.map((tab) => tab.getAttribute("aria-current")), [null, null, null, null, "page"]);
+  assert.deepEqual([...style], [["--indicator-left", "204px"], ["--indicator-right", "0px"]]);
+
+  transitions.length = 0;
+  options.chat.quickActions.find((action) => action.id === "calendar").run();
+  assert.deepEqual(transitions, ["instant", "ready"]);
+  assert.deepEqual(tabs.map((tab) => tab.getAttribute("aria-current")), [null, null, null, "page", null]);
+  assert.deepEqual([...style], [["--indicator-left", "153px"], ["--indicator-right", "51px"]]);
 });
 
 test("quick actions navigate existing tabs and focus BISKIT after the route becomes visible", () => {

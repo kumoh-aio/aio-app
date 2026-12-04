@@ -14,14 +14,16 @@ export function createSelectionIndicator(container, buttons) {
   let selected = null;
   let position = null;
 
-  function update(button, animate = false) {
-    place(button, animate, false);
+  function hide() {
+    position = null;
+    container.removeAttribute("data-indicator");
   }
 
-  function place(button, animate, layoutOnly) {
-    if (!win || !button) return;
+  function place(button, animate = false, layoutOnly = false) {
+    if (!win) return;
     const sameButton = selected === button;
     selected = button;
+    if (!button) return hide();
     if (animate && sameButton && position) return;
 
     const style = win.getComputedStyle(container);
@@ -29,11 +31,7 @@ export function createSelectionIndicator(container, buttons) {
       left: parseFloat(style.borderLeftWidth) || 0,
       right: parseFloat(style.borderRightWidth) || 0,
     }, position);
-    if (!next) {
-      position = null;
-      container.removeAttribute("data-indicator");
-      return;
-    }
+    if (!next) return hide();
     const transition = animate && position;
     if (transition) {
       // The previous destination can be ahead of the edge still on screen.
@@ -66,5 +64,5 @@ export function createSelectionIndicator(container, buttons) {
   } else {
     win?.addEventListener("resize", realign);
   }
-  return update;
+  return (button, animate) => place(button, animate);
 }

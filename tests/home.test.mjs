@@ -18,6 +18,17 @@ import {
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const API_ORIGIN = "https://kumoh-campus.onrender.com";
 const CONNECT_ORIGINS = [API_ORIGIN, "https://api.github.com"];
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const ICON_ATTRIBUTES = {
+  width: "24",
+  height: "24",
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "2",
+  "aria-hidden": "true",
+  focusable: "false",
+};
 
 // ---- 가짜 DOM: home.mjs가 쓰는 만큼만 흉내 낸다. innerHTML은 쓰면 실패한다. ----
 class FakeElement {
@@ -114,6 +125,11 @@ function fakeDocument() {
     },
   };
   doc.createElement = (tag) => new FakeElement(doc, tag);
+  doc.createElementNS = (namespaceURI, tag) => {
+    const node = doc.createElement(tag);
+    node.namespaceURI = namespaceURI;
+    return node;
+  };
   return doc;
 }
 
@@ -245,6 +261,25 @@ test("홈은 질문 상자, 바로가기, 많이 묻는 질문, 캠퍼스 바로
   assert.ok(root.textContent.includes("아이오에게 물어보세요"));
   assert.ok(!/테크모|금오AI/.test(root.textContent));
   assert.equal(q.shortcuts().length, 8);
+  for (const [i, button] of q.shortcuts().entries()) {
+    assert.equal(button.children.length, 2);
+    const [icon, label] = button.children;
+    assert.equal(icon.tagName, "SVG");
+    assert.equal(icon.namespaceURI, SVG_NAMESPACE);
+    assert.equal(icon.getAttribute("class"), "tile-icon");
+    for (const [name, value] of Object.entries(ICON_ATTRIBUTES)) {
+      assert.equal(icon.getAttribute(name), value, name);
+    }
+    assert.ok(icon.children.length > 0);
+    for (const path of icon.children) {
+      assert.equal(path.tagName, "PATH");
+      assert.equal(path.namespaceURI, SVG_NAMESPACE);
+      assert.match(path.getAttribute("d"), /^M/);
+    }
+    assert.equal(label.tagName, "SPAN");
+    assert.equal(label.className, "tile-label");
+    assert.equal(button.textContent, SHORTCUTS[i].label);
+  }
   assert.equal(q.faq().length, FAQ.length);
   for (const node of root.walk()) {
     if (node.tagName === "BUTTON") assert.ok(node.getAttribute("type"), "버튼 type 지정");
@@ -423,7 +458,8 @@ test("화면 모듈은 innerHTML류와 외부 주소를 쓰지 않는다", () =>
   for (const path of ["../web/assets/home.mjs", "../web/assets/router.mjs", "../web/assets/app.js"]) {
     const source = read(path);
     assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, path);
-    assert.doesNotMatch(source, /https?:\/\//, path);
+    const urls = source.match(/https?:\/\/[^\s"']+/g) ?? [];
+    assert.deepEqual(urls, path === "../web/assets/home.mjs" ? [SVG_NAMESPACE] : [], path);
     for (const [, spec] of source.matchAll(/\bfrom\s+["']([^"']+)["']/g)) {
       assert.match(spec, /^\.\/[\w-]+\.m?js$/, `${path}: ${spec}`);
     }
@@ -477,8 +513,22 @@ test("index.html: 인라인 스크립트·style·외부 자원 없음, manifest�
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/);
   assert.match(html, /<html\b[^>]*\slang="ko"[^>]*>/);
   assert.match(html, /name="viewport"/);
+  const nav = html.match(/<nav class="tab-bar"[^>]*>([\s\S]*?)<\/nav>/);
+  assert.ok(nav);
+  const tabs = [...nav[1].matchAll(/<a class="tab" href="(#\/[a-z]+)" data-tab="([a-z]+)">([\s\S]*?)<\/a>/g)];
+  assert.equal([...nav[1].matchAll(/<a\b/g)].length, 5);
   assert.deepEqual(
-    [...html.matchAll(/<a class="tab" href="(#\/[a-z]+)" data-tab="([a-z]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2], m[3]]),
+    tabs.map(([, href, route, body]) => {
+      const markup = body.match(/^\s*<svg\b([^>]*)>([\s\S]*?)<\/svg>\s*<span class="tab-label">([^<]+)<\/span>\s*$/);
+      assert.ok(markup, route);
+      const [, attributes, paths, label] = markup;
+      const svg = Object.fromEntries([...attributes.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
+      assert.equal(svg.class, "tab-icon");
+      assert.ok(!Object.hasOwn(svg, "xmlns"));
+      for (const [name, value] of Object.entries(ICON_ATTRIBUTES)) assert.equal(svg[name], value, name);
+      assert.match(paths, /^\s*(?:<path d="M[^"]+"\/>\s*)+$/);
+      return [href, route, label];
+    }),
     [
       ["#/home", "home", "홈"],
       ["#/aio", "aio", "아이오"],

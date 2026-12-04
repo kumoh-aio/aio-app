@@ -120,8 +120,18 @@ let clickedTab = null;
 for (const tab of tabs) {
   tab.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey
-      || event.altKey || event.shiftKey || tab.getAttribute("aria-current") === "page") return;
+      || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    if (tab.getAttribute("aria-current") === "page") return;
+
+    // 해시를 먼저 기록하면 라우터가 이 클릭 안에서 새 탭을 표시한다.
+    window.history.pushState(null, "", tab.hash);
     clickedTab = tab;
+    try {
+      router.navigate(tab.getAttribute("data-tab"));
+    } finally {
+      clickedTab = null;
+    }
   });
 }
 
@@ -142,8 +152,7 @@ function showView({ route, state }) {
       tab.removeAttribute("aria-current");
     }
   }
-  updateTabIndicator(activeTab, !firstRender && activeTab === clickedTab);
-  clickedTab = null;
+  updateTabIndicator(activeTab, activeTab === clickedTab && clickedTab !== null);
   if (!firstRender) document.getElementById(`title-${route}`)?.focus();
   firstRender = false;
   // 홈이 넘긴 질문은 URL에 넣지 않고 메모리로만 받는다. 같은 질문 객체는 chat이 한 번만 실행한다.
