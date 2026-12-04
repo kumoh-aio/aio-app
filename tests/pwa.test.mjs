@@ -171,6 +171,15 @@ test("more view replaces the empty card with static Android Chrome and iOS Safar
     assert.match(card, /<ol class="install-steps">/);
     assert.match(card, /홈 화면에 추가/);
   }
+  // 설계 문서 더보기 행의 구분(카드 경계·볼록, 옵션 경계·오목)은 이 클래스 구성을 전제로 한다.
+  assert.equal(view.split('class="card appearance-card"').length, 2, "one appearance card");
+  const settings = view.match(/<div class="card appearance-card">[\s\S]*?<\/section>/)?.[0] ?? "";
+  const groups = [...settings.matchAll(/<fieldset class="appearance-group">\s*<legend>([^<]+)<\/legend>/g)].map((match) => match[1]);
+  assert.deepEqual(groups, ["색 모드", "입체 효과"], "color and effect groups inside the appearance card");
+  assert.equal(settings.split("<fieldset").length, 3, "no other fieldset in the appearance card");
+  assert.deepEqual([...view.matchAll(/<section class="card install-card" data-install="([^"]+)"/g)].map((match) => match[1]),
+    ["android", "ios"], "two install cards");
+  assert.equal(view.split("install-card").length, 3, "no other install card");
   // 정적 안내만 둔다. APK 내려받기, 설치 이벤트 버튼, 외부 링크를 넣지 않는다.
   assert.doesNotMatch(view, /\.apk|APK|<a\s|<button|<script|href=/i);
 });
