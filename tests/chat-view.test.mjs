@@ -383,12 +383,14 @@ test("잘못된 언어 값은 저장하지 않고 되돌린다", () => {
 test("응답 중 갱신: 답이 쌓이고 교체되며 생각 과정은 기본 접힘, 연 상태는 유지", async () => {
   const gate = deferred();
   let update;
-  const send = async (request) => {
-    update = request.onUpdate;
+  const { send, calls } = fakeSend(async ({ onUpdate }, call) => {
+    if (call > 1) return doneState();
+    update = onUpdate;
     await gate.promise;
     return doneState({ answer: "교체된 최종 답", thinkingLabel: "Thought for 3 seconds" });
-  };
+  });
   const { chat, q, part } = mount({ send });
+  const [chip] = q.chips();
   const done = chat.ask({ question: "가상 질문", mode: "deep" });
   const [item] = q.items();
   const card = q.cards()[0];
@@ -442,16 +444,23 @@ test("응답 중 갱신: 답이 쌓이고 교체되며 생각 과정은 기본 �
   assert.equal(card.getAttribute("aria-busy"), "false");
   assert.equal(part(item, "data-answer-status").hidden, true);
   assert.equal(q.submit().disabled, false);
+  assert.ok(q.chips().every((chip) => !chip.disabled));
+  chip.dispatch("click");
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].message, chip.textContent);
+  await tick();
 });
 
 for (const stage of ["streaming", "fallback"]) {
   test(`응답 중단: ${stage} 요청을 끊고 폼을 제출하지 않으며 버튼에 포커스를 둔다`, async () => {
     const gate = deferred();
-    const { send, calls } = fakeSend(({ onUpdate }) => {
+    const { send, calls } = fakeSend(({ onUpdate }, call) => {
+      if (call > 1) return doneState();
       onUpdate({ status: stage, answer: "가상 중간 답" });
       return gate.promise;
     });
     const { chat, doc, history, q, root } = mount({ send });
+    const [chip] = q.chips();
     const button = q.submit();
     const label = button.children[0];
     assert.ok(button.className.split(" ").includes("chat-send"));
@@ -463,6 +472,7 @@ for (const stage of ["streaming", "fallback"]) {
     assert.equal(button.getAttribute("type"), "submit");
 
     const done = chat.ask({ question: "가상 질문" });
+    assert.ok(q.chips().every((chip) => chip.disabled));
     assert.equal(button.disabled, false);
     assert.equal(button.getAttribute("type"), "button");
     assert.equal(button.getAttribute("data-state"), "stop");
@@ -483,6 +493,7 @@ for (const stage of ["streaming", "fallback"]) {
     assert.equal(submissions, 0);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].signal.aborted, true);
+    assert.ok(q.chips().every((chip) => !chip.disabled));
     assert.equal(root.getAttribute("aria-busy"), "false");
     assert.equal(doc.activeElement, button);
     assert.equal(q.submit(), button);
@@ -501,6 +512,10 @@ for (const stage of ["streaming", "fallback"]) {
     await done;
     assert.equal(q.status().textContent, "응답을 중단했습니다.");
     assert.equal(history.calls.saved.length, 0);
+    chip.dispatch("click");
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].message, chip.textContent);
+    await tick();
   });
 }
 
@@ -1576,11 +1591,11 @@ test("app.css: 채팅 규칙은 포커스 규칙 앞에 있고 터치 영역은 
     const body = css.slice(at, css.indexOf("}", at));
     assert.match(body, /min-height:\s*var\(--touch\)/, selector);
   }
-  for (const selector of [".chat-plus", ".chat-pen"]) {
+  for (const selector of [".chip", ".chat-plus", ".chat-pen"]) {
     const at = css.indexOf(`${selector} {`);
     const body = css.slice(at, css.indexOf("}", at));
     assert.match(body, /min-width:\s*var\(--touch\)/, selector);
-    assert.match(body, /padding:\s*0\s*;/, selector);
+    if (selector !== ".chip") assert.match(body, /padding:\s*0\s*;/, selector);
   }
   assert.doesNotMatch(css, /\.chat-pen-icon\b/);
   // 수정·버전 넘기기 버튼은 44px 정사각 이상이고 컨트롤 경계선 토큰을 쓴다
@@ -1616,6 +1631,7 @@ test("app.css: 활성 편집·버전 버튼에만 음각양각 그림자를 적�
     for (const button of [".turn-action", ".version-step"]) {
       assert.deepEqual(list.filter((selector) => selector.startsWith(button)), [`${button}:where(:enabled)`]);
     }
+    assert.deepEqual(list.filter((selector) => selector.startsWith(".chip")), [state ? ".chip" : ".chip:where(:enabled)"]);
     assert.doesNotMatch(selectors.replaceAll(":where(:enabled)", ""), /:enabled/);
     const shadow = state ? "recessed" : "raised";
     assert.ok(body.includes(`box-shadow: var(--shadow-${shadow});`));
