@@ -1862,8 +1862,10 @@ function modeModel(css = indicatorCss().css) {
 
   // 그룹·버튼과 그 조상이 통째로 숨거나 뒤틀리지 않는다. 숨김 계열 속성은 조건을 알 수 없는 규칙에서 쓰지 않고,
   // 확정된 규칙에서도 보이는 값만 쓴다. 캐스케이드에서 질 선언이라도 숨기는 값이면 실패로 본다.
+  // 넘침을 잘라내는 속성(overflow·contain)도 높이 0 같은 크기와 만나면 그룹을 통째로 가린다. 그래서 사슬에서는 잘라내지 않는 값만 허용한다.
   const hideProps = new Set(["opacity", "visibility", "display", "content-visibility", "clip", "clip-path", "filter", "backdrop-filter",
-    "transform", "translate", "rotate", "scale", "zoom", "mask", "mask-image", "-webkit-mask", "-webkit-mask-image"]);
+    "transform", "translate", "rotate", "scale", "zoom", "mask", "mask-image", "-webkit-mask", "-webkit-mask-image",
+    "overflow", "overflow-x", "overflow-y", "overflow-block", "overflow-inline", "contain"]);
   // CSS 키워드는 대소문자를 가리지 않으므로 소문자로 바꿔 본다(display: NONE도 숨김이다).
   // var()는 대체값까지 따라가야 해서 숨김 계열 속성에는 쓰지 않는다. 애니메이션은 키프레임으로 무엇이든 숨길 수 있어 none만 허용한다.
   const visibleValue = (prop, raw) => {
@@ -1873,6 +1875,8 @@ function modeModel(css = indicatorCss().css) {
     if (prop === "visibility") return value === "visible";
     if (prop === "display") return !/^(?:none|contents)$/.test(value);
     if (prop === "animation" || prop === "animation-name") return value === "none";
+    if (prop.startsWith("overflow")) return value === "visible";
+    if (prop === "contain") return value === "none";
     return false;
   };
   // 조건(@media 등)이나 맞는지 알 수 없는 선택자라도 숨기는 값이면 실패한다. 보이는 값은 어느 경우든 해가 없다.
@@ -1930,6 +1934,10 @@ function assertModeStates(css) {
   assert.equal(value(flatInstant, "button", "border-color"), "var(--color-school-blue)");
   assert.equal(value(flatInstant, "button", "box-shadow"), undefined);
   assert.equal(value(flatInstant, "before", "opacity"), "0");
+  // 고른 버튼의 그림자는 음각양각 instant에만 있다. 평면 ready에서 버튼에 테두리 그림자를 더하면 표식과 선택이 겹친다.
+  for (const state of [flatInstant, flatReady, neuReady]) {
+    assert.equal(value(state, "button", "box-shadow"), undefined, `고른 버튼에 그림자를 겹치지 않는다: ${JSON.stringify(state)}`);
+  }
   // 평면 ready: 버튼 채움·경계는 투명하고 표식이 면색 채움과 2px 강조색 경계를 맡는다.
   assert.equal(value(flatReady, "button", "background-color"), "transparent");
   assert.equal(value(flatReady, "button", "border-color"), "transparent");
@@ -2070,6 +2078,8 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "목록에 섞은 포커스 선택자": `${css}\nbutton, #home-root .mode-button:focus-visible {\n  background: var(--color-surface);\n}\n`,
     "표식 최소 폭 키우기": `${css}\n.mode-group[data-indicator="ready"]::before {\n  min-width: 200vw;\n}\n`,
     "빈 값으로 지운 그림자 토큰": `${css}\nhtml[data-theme="neumorphic"] {\n  --shadow-recessed: ;\n}\n`,
+    "평면 ready 버튼에 테두리 그림자": `${css}\nhtml:not([data-theme="neumorphic"]) [class~="mode-group"][data-indicator="ready"] .mode-button[aria-pressed="true"] {\n  box-shadow: inset 0 0 0 3px var(--color-school-blue);\n}\n`,
+    "조상 높이 0과 넘침 잘라내기": `${css}\n.ask-actions {\n  max-height: 0;\n  overflow: hidden;\n}\n`,
     "표식을 덮는 그룹 ::after": `${css}\n.mode-group::after {\n  content: "";\n  position: absolute;\n  inset: 0;\n  background: var(--color-paper);\n  z-index: -1;\n  pointer-events: none;\n}\n`,
     "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
