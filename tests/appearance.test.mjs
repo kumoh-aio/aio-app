@@ -1450,8 +1450,13 @@ function cssRuleList(css) {
       assert.ok(!css.slice(i + 1, end).includes("{"), `중첩 규칙은 쓰지 않는다: ${prelude}`);
       // 마지막 선언은 세미콜론 없이 끝나도 적용되므로 본문 끝도 선언의 끝으로 본다.
       // 같은 속성을 두 번 적을 수 있어 적힌 순서의 목록으로 둔다.
-      const declarations = [...css.slice(i + 1, end).matchAll(/([\w-]+)\s*:\s*([^;]*[^;\s])\s*(?:;|$)/g)]
+      const body = css.slice(i + 1, end);
+      const declarationPattern = /([\w-]+)\s*:\s*([^;]*[^;\s])\s*(?:;|$)/g;
+      const declarations = [...body.matchAll(declarationPattern)]
         .map(([, prop, value]) => [prop.toLowerCase().startsWith("--") ? prop : prop.toLowerCase(), value.replace(/\s+/g, " ")]);
+      // 읽지 못하고 남은 글자(빈 값 `--x: ;`, 콜론 없는 조각 등)가 있으면 건너뛰지 않고 실패한다.
+      const leftover = body.replace(declarationPattern, "").replace(/[\s;]/g, "");
+      assert.equal(leftover, "", `읽지 못한 선언이 있다: ${prelude} { ${body.trim()} }`);
       rules.push({ selectorText: prelude.replace(/\s+/g, " "), declarations, atRules: [...stack], order: rules.length });
       i = end;
       start = end + 1;
@@ -1872,10 +1877,26 @@ function modeModel(css = indicatorCss().css) {
   };
   // 조건(@media 등)이나 맞는지 알 수 없는 선택자라도 숨기는 값이면 실패한다. 보이는 값은 어느 경우든 해가 없다.
   const hideRules = rules.filter((rule) => rule.declarations.some(([prop]) => hideProps.has(prop) || prop.startsWith("animation")));
+  // 그룹의 ::before 말고는 사슬 요소(조상·그룹·버튼)에 가상 요소를 그리지 않는다. ::after 같은 덮개가 표식이나 글자를 가리지 못하게,
+  // 이런 규칙에는 상자 크기 계산과 움직임 끄기만 허용한다(지금은 *::before·*::after의 box-sizing과 움직임 줄이기뿐이다).
+  const pseudoRules = rules.filter((rule) => rule.selectors.some(({ pseudo }) => pseudo !== null));
+  const pseudoNames = [...new Set(pseudoRules.flatMap((rule) => rule.selectors.map(({ pseudo }) => pseudo).filter(Boolean)))];
+  const pseudoSafe = new Set(["box-sizing", "transition", "animation", "scroll-behavior"]);
   const assertVisibleChain = (state) => {
     for (const variant of variants) for (const pressed of [true, false]) {
       const chain = chainFor({ ...variant, theme: state.theme, indicator: state.indicator, pressed });
       chain.forEach((element, index) => {
+        for (const pseudo of pseudoNames) {
+          if (index === chain.length - 2 && pseudo === "before") continue;
+          for (const rule of pseudoRules) {
+            if (matchRule(rule, chain, index, pseudo).match === NO_MATCH) continue;
+            for (const [prop, raw] of rule.declarations) {
+              const label = `${element.tag}::${pseudo} ← ${rule.selectorText} { ${prop}: ${raw} }`;
+              assert.ok(pseudoSafe.has(prop), `답변 모드 사슬에 다른 가상 요소를 그리지 않는다: ${label}`);
+              checkMotion(prop, raw, label);
+            }
+          }
+        }
         for (const rule of hideRules) {
           const { match } = matchRule(rule, chain, index, null);
           if (match === NO_MATCH) continue;
@@ -2048,6 +2069,8 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "음각양각 블록에서 그림자 토큰 제거": css.replace('html[data-theme="neumorphic"] {\n', 'html[data-theme="neumorphic"] {\n  --shadow-recessed: none;\n'),
     "목록에 섞은 포커스 선택자": `${css}\nbutton, #home-root .mode-button:focus-visible {\n  background: var(--color-surface);\n}\n`,
     "표식 최소 폭 키우기": `${css}\n.mode-group[data-indicator="ready"]::before {\n  min-width: 200vw;\n}\n`,
+    "빈 값으로 지운 그림자 토큰": `${css}\nhtml[data-theme="neumorphic"] {\n  --shadow-recessed: ;\n}\n`,
+    "표식을 덮는 그룹 ::after": `${css}\n.mode-group::after {\n  content: "";\n  position: absolute;\n  inset: 0;\n  background: var(--color-paper);\n  z-index: -1;\n  pointer-events: none;\n}\n`,
     "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
   assertModeStates(css);
