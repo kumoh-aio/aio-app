@@ -28,7 +28,9 @@ class FakeElement {
       setTransform: (...args) => this.context.calls.push(["setTransform", ...args]),
       clearRect: (...args) => this.context.calls.push(["clearRect", ...args]),
       fillRect: (...args) => this.context.calls.push(["fillRect", this.context.fillStyle, ...args]),
-      beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {},
+      beginPath() {}, moveTo() {}, lineTo() {}, arc() {},
+      fill: () => this.context.calls.push(["fill", this.context.fillStyle]),
+      stroke: () => this.context.calls.push(["stroke", this.context.strokeStyle]),
       save() {}, restore() {}, scale() {}, translate() {},
     };
   }
@@ -73,11 +75,13 @@ class FakeElement {
   }
 }
 
-function fixture(recognize = async () => "가상 인식 글") {
+const THEME_INK = "#E6ECF5";
+
+function fixture(recognize = async () => "가상 인식 글", { computedStyle = true } = {}) {
   const doc = { activeElement: null, blobSizes: [], canvases: [] };
   const win = new FakeElement(doc, "window");
   win.devicePixelRatio = 2;
-  win.getComputedStyle = () => ({ getPropertyValue: () => "#0A2540", color: "#0A2540" });
+  if (computedStyle) win.getComputedStyle = () => ({ getPropertyValue: () => THEME_INK, color: THEME_INK });
   win.ResizeObserver = class {
     constructor(callback) { doc.resize = callback; }
     observe() {}
@@ -184,6 +188,88 @@ test("Esc와 취소로 닫으면 펜 버튼에 포커스를 돌린다", () => {
   f.action("cancel").click();
   assert.equal(f.dialog.open, false);
   assert.equal(f.doc.activeElement, f.trigger);
+});
+
+test("패드 DOM은 제목→필기 영역→상태→동작 버튼 순서다", () => {
+  const f = fixture();
+  assert.deepEqual(f.dialog.children.map((node) => `${node.tagName}.${node.className}`),
+    ["H2.", "CANVAS.handwriting-canvas", "P.handwriting-status", "DIV.handwriting-actions"]);
+  assert.equal(f.dialog.children[0].id, "handwriting-title");
+  assert.equal(f.dialog.getAttribute("aria-labelledby"), "handwriting-title");
+  assert.equal(f.status.getAttribute("role"), "status");
+  assert.deepEqual(f.dialog.children[3].children.map((node) => node.getAttribute("data-handwriting-action")),
+    ["undo", "clear", "cancel", "insert"]);
+  assert.ok(f.dialog.children[3].children.every((node) => node.type === "button"));
+});
+
+test("획을 쓴 뒤 취소해도 획을 버리고 펜 버튼에 포커스를 돌린다", () => {
+  const f = fixture();
+  f.draw();
+  assert.equal(f.action("insert").disabled, false);
+  f.action("cancel").click();
+  assert.equal(f.dialog.open, false);
+  assert.equal(f.doc.activeElement, f.trigger);
+  assert.deepEqual(f.inserted, []);
+  f.open();
+  assert.equal(f.action("insert").disabled, true);
+});
+
+test("넣기를 누르면 가상 인식 결과가 입력창의 커서 자리에 들어간다", async () => {
+  const f = fixture(async () => "가상 손글씨");
+  const input = f.doc.createElement("textarea");
+  input.value = "앞 뒤";
+  f.pad.close();
+  f.pad.open({ trigger: f.trigger, lang: "ko", onInsert: (text) => {
+    input.value = `${input.value.slice(0, 2)}${text}${input.value.slice(2)}`;
+    input.focus();
+  } });
+  f.draw();
+  f.action("insert").click();
+  await tick();
+  assert.equal(input.value, "앞 가상 손글씨뒤");
+  assert.equal(f.dialog.open, false);
+  assert.equal(f.doc.activeElement, input);
+});
+
+test("캔버스에는 인라인 스타일을 쓰지 않는다", () => {
+  const f = fixture();
+  f.draw();
+  f.doc.resize();
+  assert.deepEqual(Object.keys(f.canvas.style).filter((key) => key !== "setProperty"), []);
+  assert.equal(f.canvas.getAttribute("style"), null);
+});
+
+test("화면 잉크는 계산된 테마 글자색을 쓰고 없으면 본문색으로 대신한다", () => {
+  const f = fixture();
+  f.draw();
+  const ink = f.canvas.context.calls.filter(([method]) => method === "stroke" || method === "fill");
+  assert.ok(ink.length > 0);
+  assert.ok(ink.every(([, color]) => color === THEME_INK));
+
+  const fallback = fixture(undefined, { computedStyle: false });
+  fallback.draw();
+  const fallbackInk = fallback.canvas.context.calls.filter(([method]) => method === "stroke" || method === "fill");
+  assert.ok(fallbackInk.length > 0);
+  assert.ok(fallbackInk.every(([, color]) => color === "#16253B"));
+});
+
+test("인식용 PNG는 테마와 관계없이 흰 바탕에 검은 획이다", async () => {
+  const f = fixture();
+  f.draw();
+  f.action("insert").click();
+  await tick();
+  const exported = f.doc.canvases.slice(1);
+  assert.ok(exported.length > 0);
+  for (const png of exported) {
+    const calls = png.context.calls;
+    const background = calls.findIndex(([method]) => method === "fillRect");
+    const firstInk = calls.findIndex(([method]) => method === "stroke" || method === "fill");
+    assert.ok(background >= 0 && firstInk > background, "바탕을 먼저 칠한다");
+    assert.match(calls[background][1], /^#fff(?:fff)?$/i);
+    const ink = calls.filter(([method]) => method === "stroke" || method === "fill");
+    assert.ok(ink.every(([, color]) => color === "#000000"));
+    assert.ok(!ink.some(([, color]) => color === THEME_INK));
+  }
 });
 
 test("이전 dialog의 지연된 close 이벤트가 다시 연 패드를 닫지 않는다", () => {
