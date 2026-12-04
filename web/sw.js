@@ -1,5 +1,12 @@
 const CACHE_PREFIX = "aio-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v18`;
+const CACHE_VERSION = 18;
+const CACHE_NAME = `${CACHE_PREFIX}v${CACHE_VERSION}`;
+// 이 판보다 낮은 셸 캐시(aio-shell-v0 … v17)만 지운다. 더 높은 판이나 다른 이름은 건드리지 않는다.
+const OLD_SHELL_CACHE = /^aio-shell-v(\d+)$/;
+const isOldShellCache = (name) => {
+  const match = OLD_SHELL_CACHE.exec(name);
+  return match !== null && Number(match[1]) < CACHE_VERSION;
+};
 const SHELL_FILES = [
   "./", "index.html", "manifest.webmanifest", "assets/app.css", "assets/app.js",
   "assets/home.mjs", "assets/router.mjs", "assets/config.mjs", "assets/api.mjs",
@@ -20,7 +27,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+    await Promise.all(names.filter(isOldShellCache)
       .map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
