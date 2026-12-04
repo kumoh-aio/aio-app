@@ -60,7 +60,6 @@ export function createHandwritingPad({ doc, recognize }) {
   title.id = "handwriting-title";
   const canvas = doc.createElement("canvas");
   canvas.className = "handwriting-canvas";
-  canvas.style.touchAction = "none";
   const status = doc.createElement("p");
   status.className = "handwriting-status";
   status.setAttribute("role", "status");
@@ -106,7 +105,7 @@ export function createHandwritingPad({ doc, recognize }) {
     const context = canvas.getContext("2d");
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, logicalWidth, logicalHeight);
-    const color = win.getComputedStyle?.(canvas).color || "#0A2540";
+    const color = win.getComputedStyle?.(canvas).color || "#16253B";
     context.strokeStyle = color;
     context.fillStyle = color;
     drawStrokes(context, strokes);
