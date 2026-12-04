@@ -616,68 +616,170 @@ test("app.css: 키보드 포커스 표시가 카드·입력칸·타일 그림자
   assert.match(css, /--focus-color:\s*var\(--color-school-blue\)/);
 });
 
-// CSS 이스케이프(\63 , \-)를 풀어 실제 속성 이름으로 만든다. CSS Syntax Level 3의 escape 규칙을 따른다.
-function unescapeCssName(name) {
-  return name.replace(/\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|([^\r\n\f]))/g, (_, hex, ch) => {
-    if (!hex) return ch;
-    const code = parseInt(hex, 16);
-    return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? "�" : String.fromCodePoint(code);
-  });
+// 선언 위치 검사용 작은 CSS 파서. CSS Syntax Level 3(https://www.w3.org/TR/css-syntax-3/)의 순서를 따른다.
+// 1) 토큰화: 주석·문자열·이스케이프·url() 토큰을 한 덩어리로 읽는다.
+// 2) 구성 요소 트리: {} () [] 블록과 함수는 짝이 맞을 때까지 한 항목이다. 그래서 값 안의 ; { 는 바깥 규칙을 끊지 못한다.
+// 3) 블록 내용: 이름 + ":"이면 선언으로 읽고, 사용자 정의 속성이 아닌데 값에 {} 블록이 있으면 중첩 규칙으로 다시 읽는다.
+const CSS_CLOSE = { "{": "}", "(": ")", "[": "]" };
+const isCssWhitespace = (c) => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
+const isCssNewline = (c) => c === "\n" || c === "\r" || c === "\f";
+const isCssNameChar = (c) => c !== undefined && (/[A-Za-z0-9_-]/.test(c) || c.codePointAt(0) >= 0x80);
+const isCssEscape = (s, i) => s[i] === "\\" && s[i + 1] !== undefined && !isCssNewline(s[i + 1]);
+
+// i는 백슬래시 다음 위치. [풀린 글자, 다음 위치]를 돌려준다.
+function consumeCssEscape(s, i) {
+  const hex = /^[0-9a-fA-F]{1,6}/.exec(s.slice(i, i + 6));
+  if (!hex) {
+    const code = s.codePointAt(i);
+    return [String.fromCodePoint(code), i + (code > 0xffff ? 2 : 1)];
+  }
+  let next = i + hex[0].length;
+  if (s[next] === "\r" && s[next + 1] === "\n") next += 2;
+  else if (isCssWhitespace(s[next])) next += 1;
+  const code = parseInt(hex[0], 16);
+  const invalid = code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff);
+  return [invalid ? "�" : String.fromCodePoint(code), next];
 }
 
-// 주석·문자열·이스케이프를 건너뛰며 중괄호 깊이를 따라가고, 선언마다 바깥 머리까지 이은 블록 경로를 남긴다.
-// 예: "@media (prefers-color-scheme: dark) > :root:not([data-color-mode=\"light\"])"
-function cssDeclarations(css) {
-  const declarations = [];
-  const blocks = [];
-  const stack = [];
-  let buffer = "";
-  const flush = () => {
-    const text = buffer.trim();
-    buffer = "";
-    if (!stack.length || !text) return;
-    let name = "";
-    let i = 0;
-    for (; i < text.length && text[i] !== ":"; i += 1) {
-      if (text[i] === "\\") {
-        name += text.slice(i, i + 2);
-        i += 1;
-      } else {
-        name += text[i];
-      }
-    }
-    if (i < text.length) declarations.push({ path: stack.join(" > "), name: unescapeCssName(name.trim()) });
-  };
-  for (let i = 0; i < css.length; i += 1) {
-    const ch = css[i];
-    if (ch === "/" && css[i + 1] === "*") {
-      const end = css.indexOf("*/", i + 2);
-      assert.ok(end >= 0, "app.css 주석이 닫히지 않는다");
-      i = end + 1;
-    } else if (ch === "\\") {
-      buffer += css.slice(i, i + 2);
+function consumeCssName(s, i) {
+  let value = "";
+  for (;;) {
+    if (isCssNameChar(s[i])) {
+      value += s[i];
       i += 1;
-    } else if (ch === '"' || ch === "'") {
-      let j = i + 1;
-      while (j < css.length && css[j] !== ch) j += css[j] === "\\" ? 2 : 1;
-      assert.ok(j < css.length, "app.css 문자열이 닫히지 않는다");
-      buffer += css.slice(i, j + 1);
-      i = j;
-    } else if (ch === "{") {
-      stack.push(buffer.trim().replace(/\s+/g, " "));
-      buffer = "";
-      blocks.push(stack.join(" > "));
-    } else if (ch === ";") {
-      flush();
-    } else if (ch === "}") {
-      flush();
-      assert.ok(stack.pop() !== undefined, "app.css 중괄호 짝이 맞지 않는다");
+    } else if (isCssEscape(s, i)) {
+      const [ch, next] = consumeCssEscape(s, i + 1);
+      value += ch;
+      i = next;
     } else {
-      buffer += ch;
+      return [value, i];
     }
   }
-  assert.equal(stack.length, 0, "app.css 중괄호 짝이 맞지 않는다");
-  return { declarations, blocks };
+}
+
+function tokenizeCss(css) {
+  const tokens = [];
+  let i = 0;
+  while (i < css.length) {
+    const c = css[i];
+    const start = i;
+    if (c === "/" && css[i + 1] === "*") {
+      const end = css.indexOf("*/", i + 2);
+      i = end < 0 ? css.length : end + 2;
+    } else if (isCssWhitespace(c)) {
+      while (isCssWhitespace(css[i])) i += 1;
+      tokens.push({ type: "ws", raw: " " });
+    } else if (c === '"' || c === "'") {
+      i += 1;
+      while (i < css.length && css[i] !== c && !isCssNewline(css[i])) {
+        if (css[i] !== "\\") i += 1;
+        else if (css[i + 1] === "\r" && css[i + 2] === "\n") i += 3;
+        else if (css[i + 1] === undefined || isCssNewline(css[i + 1])) i += 2;
+        else i = consumeCssEscape(css, i + 1)[1];
+      }
+      if (css[i] === c) i += 1;
+      tokens.push({ type: "string", raw: css.slice(start, i) });
+    } else if (c === "@" && (isCssNameChar(css[i + 1]) || isCssEscape(css, i + 1))) {
+      i = consumeCssName(css, i + 1)[1];
+      tokens.push({ type: "at-keyword", raw: css.slice(start, i) });
+    } else if (isCssNameChar(c) || isCssEscape(css, i)) {
+      const [value, next] = consumeCssName(css, i);
+      i = next;
+      if (css[i] !== "(") {
+        tokens.push({ type: "ident", value, raw: css.slice(start, i) });
+        continue;
+      }
+      i += 1;
+      let k = i;
+      while (isCssWhitespace(css[k])) k += 1;
+      if (value.toLowerCase() === "url" && css[k] !== '"' && css[k] !== "'") {
+        // 따옴표 없는 url(...)은 ) 까지 하나의 토큰이다. 안의 ; { : 는 문법 기호가 아니다.
+        while (k < css.length && css[k] !== ")") k = isCssEscape(css, k) ? consumeCssEscape(css, k + 1)[1] : k + 1;
+        i = Math.min(k + 1, css.length);
+        tokens.push({ type: "url", raw: css.slice(start, i) });
+      } else {
+        tokens.push({ type: "function", raw: css.slice(start, i) });
+      }
+    } else {
+      i += 1;
+      tokens.push({ type: "{}()[]:;".includes(c) ? c : "delim", raw: c });
+    }
+  }
+  return tokens;
+}
+
+function cssComponents(tokens) {
+  let i = 0;
+  const read = (close) => {
+    const list = [];
+    while (i < tokens.length) {
+      const token = tokens[i++];
+      if (close && token.type === close) return list;
+      if (CSS_CLOSE[token.type]) list.push({ type: "block", open: token.type, children: read(CSS_CLOSE[token.type]) });
+      else if (token.type === "function") list.push({ type: "function", raw: token.raw, children: read(")") });
+      else list.push(token);
+    }
+    return list;
+  };
+  return read(null);
+}
+
+const serializeCss = (items) =>
+  items
+    .map((item) => {
+      if (item.type === "block") return item.open + serializeCss(item.children) + CSS_CLOSE[item.open];
+      if (item.type === "function") return item.raw + serializeCss(item.children) + ")";
+      return item.raw;
+    })
+    .join("");
+const isBraceBlock = (item) => item?.type === "block" && item.open === "{";
+
+// 선언마다 바깥 규칙 머리를 차례로 담은 경로 배열을 남긴다.
+// 예: ["@media (prefers-color-scheme: dark)", ":root:not([data-color-mode=\"light\"])"]
+function readCssContents(items, path, out) {
+  const enterRule = (prelude, block) => {
+    const inner = [...path, serializeCss(prelude).replace(/\s+/g, " ").trim()];
+    out.blocks.push(inner);
+    readCssContents(block.children, inner, out);
+  };
+  let i = 0;
+  while (i < items.length) {
+    const item = items[i];
+    if (item.type === "ws" || item.type === ";") {
+      i += 1;
+      continue;
+    }
+    if (item.type === "at-keyword") {
+      let j = i + 1;
+      while (j < items.length && items[j].type !== ";" && !isBraceBlock(items[j])) j += 1;
+      if (isBraceBlock(items[j])) enterRule(items.slice(i, j), items[j]);
+      i = j + 1;
+      continue;
+    }
+    if (item.type === "ident") {
+      let colon = i + 1;
+      while (items[colon]?.type === "ws") colon += 1;
+      if (items[colon]?.type === ":") {
+        let end = colon + 1;
+        while (end < items.length && items[end].type !== ";") end += 1;
+        if (item.value.startsWith("--") || !items.slice(colon + 1, end).some(isBraceBlock)) {
+          out.declarations.push({ path, name: item.value });
+          i = end + 1;
+          continue;
+        }
+      }
+    }
+    let j = i;
+    while (j < items.length && !isBraceBlock(items[j]) && !(path.length && items[j].type === ";")) j += 1;
+    if (isBraceBlock(items[j])) enterRule(items.slice(i, j), items[j]);
+    i = j + 1;
+  }
+}
+
+function cssDeclarations(css) {
+  const out = { declarations: [], blocks: [] };
+  readCssContents(cssComponents(tokenizeCss(css)), [], out);
+  return out;
 }
 
 const PLACED_TOKENS = ["--shadow-card", "--shadow-input", "--shadow-guided", "--surface-card", "--surface-input", "--border-card", "--border-control"];
@@ -689,12 +791,14 @@ const DARK_MEDIA = "@media (prefers-color-scheme: dark)";
 
 function tokenPlacementProblems(css) {
   const { declarations, blocks } = cssDeclarations(css);
+  const isDark = (path) => path.some((head) => head === DARK_SELECTOR || head === DARK_MEDIA);
   const problems = [];
-  if (!blocks.includes(DARK_SELECTOR)) problems.push(`${DARK_SELECTOR} 블록이 있어야 검사가 의미 있다`);
-  if (!blocks.some((b) => b.startsWith(`${DARK_MEDIA} > `))) problems.push(`${DARK_MEDIA} 블록이 있어야 검사가 의미 있다`);
+  if (!blocks.some((path) => path.length === 1 && path[0] === DARK_SELECTOR)) problems.push(`${DARK_SELECTOR} 블록이 있어야 검사가 의미 있다`);
+  if (!blocks.some((path) => path.length === 2 && path[0] === DARK_MEDIA)) problems.push(`${DARK_MEDIA} 안의 규칙이 있어야 검사가 의미 있다`);
   for (const token of PLACED_TOKENS) {
-    const places = declarations.filter((d) => d.name === token).map((d) => d.path);
-    const count = (selector) => places.filter((p) => p === selector).length;
+    const found = declarations.filter((d) => d.name === token).map((d) => d.path);
+    const places = found.map((path) => path.join(" > ") || "(최상위)");
+    const count = (selector) => found.filter((path) => path.length === 1 && path[0] === selector).length;
     if (count(ROOT_SELECTOR) !== 1) {
       problems.push(`${token}: ${ROOT_SELECTOR} 블록에 정확히 한 번 선언해야 한다 (찾은 위치: ${places.join(", ") || "없음"})`);
     }
@@ -705,13 +809,13 @@ function tokenPlacementProblems(css) {
     if (!NEUMORPHIC_TOKENS.includes(token) && neumorphic !== 0) {
       problems.push(`${token}: ${NEUMORPHIC_SELECTOR} 블록에서 다시 선언하지 않고 ${ROOT_SELECTOR} 값을 물려받아야 한다`);
     }
-    for (const place of places) {
-      if (place === DARK_SELECTOR || place.startsWith(DARK_MEDIA)) {
-        problems.push(`${token}: 다크 블록 ${place}에서 다시 선언하면 안 된다`);
-      } else if (place !== ROOT_SELECTOR && place !== NEUMORPHIC_SELECTOR) {
-        problems.push(`${token}: ${place} 선택자에서 선언하면 안 된다`);
+    found.forEach((path, index) => {
+      if (isDark(path)) {
+        problems.push(`${token}: 다크 블록 ${places[index]}에서 다시 선언하면 안 된다`);
+      } else if (path.length !== 1 || (path[0] !== ROOT_SELECTOR && path[0] !== NEUMORPHIC_SELECTOR)) {
+        problems.push(`${token}: ${places[index]} 선택자에서 선언하면 안 된다`);
       }
-    }
+    });
   }
   return problems;
 }
@@ -720,9 +824,18 @@ test("app.css: 카드·입력·안내 카드 토큰 7개는 :root와 음각양�
   assert.deepEqual(tokenPlacementProblems(read("../web/assets/app.css")), []);
 });
 
-test("카드·입력·안내 카드 토큰 위치 검사는 이스케이프·문자열·주석을 CSS처럼 읽는다", () => {
+test("카드·입력·안내 카드 토큰 위치 검사는 이스케이프·문자열·주석·url·값 안의 블록을 CSS처럼 읽는다", () => {
   const base = read("../web/assets/app.css");
   const problemsWith = (extra) => tokenPlacementProblems(`${base}\n${extra}\n`);
+
+  // 사용자 정의 속성 값에는 {} 블록이 올 수 있다. 블록은 값의 일부이고 재선언은 그대로 잡아야 한다.
+  assert.ok(problemsWith(`:root[data-color-mode="dark"] { --shadow-card: { color: red }; }`).some((p) => p.includes("--shadow-card") && p.includes(DARK_SELECTOR)));
+  assert.ok(problemsWith(`:root[data-color-mode="dark"] { --x: [ { ; } ]; --shadow-guided: none; }`).some((p) => p.includes("--shadow-guided") && p.includes(DARK_SELECTOR)));
+  // 따옴표 없는 url()과 괄호 안의 ; 는 선언을 끊지 않는다.
+  assert.deepEqual(problemsWith(`.example { background: url(data:;--shadow-card:0); }`), []);
+  assert.deepEqual(problemsWith(`.example { --x: (;--shadow-input: 0); background: url( "a;--border-card:0" ); }`), []);
+  // 중첩 규칙 안의 선언은 바깥 다크 블록을 경로에 남긴다.
+  assert.ok(problemsWith(`:root[data-color-mode="dark"] { .tab-bar:hover { --shadow-input: none; } }`).some((p) => p.includes("--shadow-input") && p.includes(`${DARK_SELECTOR} > .tab-bar:hover`)));
 
   // 이스케이프한 이름도 CSS는 같은 속성으로 읽으므로 잡아야 한다.
   assert.ok(problemsWith(String.raw`:root[data-color-mode="dark"] { --shadow-\63 ard: none; }`).some((p) => p.includes("--shadow-card") && p.includes(DARK_SELECTOR)));
