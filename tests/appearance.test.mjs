@@ -1166,15 +1166,17 @@ test("선택 표시: 가는 쪽 모서리가 먼저 출발하고 지연과 시�
 
   const transitionOf = (selector) => Object.fromEntries(rule(selector).match(/transition:\s*([^;]+);/)[1]
     .split(/,\s*(?![^()]*\))/).map((part) => part.trim().split(/\s+/)).map(([prop, ...rest]) => [prop, rest.join(" ")]));
-  const both = (suffix) => `.mode-group[data-indicator="ready"]${suffix}::before`;
   const lead = "var(--indicator-duration) var(--indicator-ease)";
   // 뒤 모서리: --indicator-lag 지연 뒤 --indicator-trail 동안 움직인다.
   const trail = "var(--indicator-trail) var(--indicator-ease) var(--indicator-lag)";
-  assert.deepEqual(transitionOf(both("")), { left: lead, right: lead, "border-color": "var(--indicator-duration) ease-out" });
-  assert.deepEqual(transitionOf(both('[data-indicator-dir="forward"]')),
-    { left: trail, right: lead, "border-color": "var(--indicator-duration) ease-out" }, "오른쪽으로: 오른쪽 끝이 먼저");
-  assert.deepEqual(transitionOf(both('[data-indicator-dir="back"]')),
-    { left: lead, right: trail, "border-color": "var(--indicator-duration) ease-out" }, "왼쪽으로: 왼쪽 끝이 먼저");
+  for (const container of [".mode-group", ".tab-bar"]) {
+    const ready = `${container}[data-indicator="ready"]`;
+    assert.deepEqual(transitionOf(`${ready}::before`), { left: lead, right: lead }, container);
+    assert.deepEqual(transitionOf(`${ready}[data-indicator-dir="forward"]::before`),
+      { left: trail, right: lead }, `${container} 오른쪽으로: 오른쪽 끝이 먼저`);
+    assert.deepEqual(transitionOf(`${ready}[data-indicator-dir="back"]::before`),
+      { left: lead, right: trail }, `${container} 왼쪽으로: 왼쪽 끝이 먼저`);
+  }
   // 전환은 ready에서만 건다. instant와 표시 없음은 바로 놓인다.
   for (const [, selector] of css.matchAll(/([^{}]+)\{[^{}]*transition:[^{}]*--indicator/g)) {
     for (const part of selector.split(",")) assert.match(part, /\[data-indicator="ready"\]/, part.trim());
@@ -2245,13 +2247,13 @@ test("선택 표시: 설계 문서의 상태 표와 색 표는 CSS와 같고 지
 
   // 음각양각은 경계를 투명하게 바꾸므로 '그림자만 바꾼다'는 설명은 틀리다. 경계 3:1은 평면에만 적용한다고 적는다.
   assert.match(section, /글자 대비 4\.5:1은 두 효과 모두에 적용하고, 강조색 경계 대비 3:1은 경계가 보이는 평면에만 적용한다/, "효과별 대비 기준");
-  // ready의 전환 목록에는 border-color도 있어 색 모드만 바꿔도 경계색이 전환된다. '다른 버튼을 고를 때만 전환'은 좌표에 한정해 적는다.
-  const readyTransition = indicatorCss().rule('.mode-group[data-indicator="ready"]::before').match(/transition:\s*([^;]+);/)?.[1] ?? "";
-  if (/border-color/.test(readyTransition)) {
-    assert.match(section, /좌표\(`left`·`right`\) 전환은 `ready`에서 다른 버튼을 고를 때만/, "좌표 전환 시점");
-    assert.match(section, /색 모드\(라이트·다크\)를 바꾸면 평면 표식 경계색도/, "색 모드 전환 때 경계색 전환");
-  }
-  for (const gone of ["mode-deep", ":has(", "노랑", "깊이 생각 글자", "첫 선택 때", "경계 --color-text,", "그림자만 바꾸고", "전환은 `ready`에서 다른 버튼을 고를 때만 건다"]) {
+  assert.match(section, /좌표\(`left`·`right`\) 전환은 `ready`에서 다른 버튼을 고를 때만/, "좌표 전환 시점");
+  assert.match(section, /전환하는 속성은 `left`·`right`뿐이다/, "전환 속성");
+  assert.match(section, /색 모드\(라이트·다크\)를 바꾸면 평면 표식 경계색이 바로 바뀐다/, "색 모드 전환 때 경계색 즉시 적용");
+  for (const gone of [
+    "mode-deep", ":has(", "노랑", "깊이 생각 글자", "첫 선택 때", "경계 --color-text,", "그림자만 바꾸고",
+    "전환은 `ready`에서 다른 버튼을 고를 때만 건다", "평면 표식 경계색도 같은 시간 동안", "`border-color`",
+  ]) {
     assert.ok(!section.includes(gone), `지운 설명: ${gone}`);
   }
   assert.doesNotMatch(section, /^\|[^|\n]*`--color-text`[^|\n]*\|/m, "깊이 생각 --color-text 행");
