@@ -615,3 +615,66 @@ test("app.css: 키보드 포커스 표시가 카드·입력칸·타일 그림자
   assert.match(css, /--focus-width:\s*2px/);
   assert.match(css, /--focus-color:\s*var\(--color-school-blue\)/);
 });
+
+test("app.css: 카드·입력·안내 카드 토큰 7개는 :root와 음각양각 블록에서만 선언하고 다크 블록에서는 다시 선언하지 않는다", () => {
+  const css = read("../web/assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const TOKENS = ["--shadow-card", "--shadow-input", "--shadow-guided", "--surface-card", "--surface-input", "--border-card", "--border-control"];
+  const NEUMORPHIC_TOKENS = ["--border-card", "--border-control", "--shadow-card", "--shadow-guided", "--shadow-input"];
+  const ROOT = ":root";
+  const NEUMORPHIC = 'html[data-theme="neumorphic"]';
+  const DARK = ':root[data-color-mode="dark"]';
+  const DARK_MEDIA = "@media (prefers-color-scheme: dark)";
+
+  // 중괄호 깊이를 따라가며 블록마다 바깥 머리까지 이은 경로를 남긴다.
+  // 예: "@media (prefers-color-scheme: dark) > :root:not([data-color-mode=\"light\"])"
+  const blocks = [];
+  const stack = [];
+  let buffer = "";
+  for (const ch of css) {
+    if (ch === "{") {
+      stack.push({ header: buffer.trim(), body: "" });
+      buffer = "";
+    } else if (ch === "}") {
+      const block = stack.pop();
+      assert.ok(block, "app.css 중괄호 짝이 맞지 않는다");
+      block.body += buffer;
+      blocks.push({ path: [...stack.map((b) => b.header), block.header], body: block.body });
+      buffer = "";
+    } else if (ch === ";" && stack.length) {
+      stack.at(-1).body += buffer + ch;
+      buffer = "";
+    } else {
+      buffer += ch;
+    }
+  }
+  assert.equal(stack.length, 0, "app.css 중괄호 짝이 맞지 않는다");
+
+  const found = new Map(TOKENS.map((token) => [token, []]));
+  for (const { path, body } of blocks) {
+    for (const [, name] of body.matchAll(/(?:^|;)\s*(--[\w-]+)\s*:/g)) {
+      if (found.has(name)) found.get(name).push(path.join(" > "));
+    }
+  }
+
+  const contexts = new Set(blocks.map(({ path }) => path.join(" > ")));
+  assert.ok(contexts.has(DARK), `${DARK} 블록이 있어야 검사가 의미 있다`);
+  assert.ok([...contexts].some((c) => c.startsWith(`${DARK_MEDIA} > `)), `${DARK_MEDIA} 블록이 있어야 검사가 의미 있다`);
+
+  for (const token of TOKENS) {
+    const places = found.get(token);
+    const count = (selector) => places.filter((p) => p === selector).length;
+    assert.equal(count(ROOT), 1, `${token}: ${ROOT} 블록에 정확히 한 번 선언해야 한다 (찾은 위치: ${places.join(", ") || "없음"})`);
+    assert.equal(
+      count(NEUMORPHIC),
+      NEUMORPHIC_TOKENS.includes(token) ? 1 : 0,
+      NEUMORPHIC_TOKENS.includes(token)
+        ? `${token}: ${NEUMORPHIC} 블록에서 한 번 다시 선언해야 한다`
+        : `${token}: ${NEUMORPHIC} 블록에서 다시 선언하지 않고 ${ROOT} 값을 물려받아야 한다`,
+    );
+    for (const place of places) {
+      assert.ok(place !== DARK, `${token}: ${DARK} 블록에서 다시 선언하면 안 된다`);
+      assert.ok(!place.startsWith(DARK_MEDIA), `${token}: ${place} 블록에서 다시 선언하면 안 된다`);
+      assert.ok(place === ROOT || place === NEUMORPHIC, `${token}: ${place} 선택자에서 선언하면 안 된다`);
+    }
+  }
+});
