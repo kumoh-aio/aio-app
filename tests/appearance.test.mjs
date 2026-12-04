@@ -1879,8 +1879,19 @@ function modeModel(css = indicatorCss().css) {
     if (prop === "contain") return value === "none";
     return false;
   };
+  // 조상(그룹 위 요소)은 그룹을 화면 밖으로 밀지 않는다. 위치 지정·오프셋은 쓰지 않고, 여백에는 음수를 쓰지 않는다.
+  // 그룹·버튼·표식 자신의 위치와 여백은 아래 snapshot이 전체 값으로 고정한다.
+  const isShift = (prop) => prop === "position" || /^(?:top|right|bottom|left|inset(?:-.+)?)$/.test(prop) || prop.startsWith("margin");
+  const shiftValue = (prop, raw) => {
+    const value = raw.trim().toLowerCase();
+    if (/var\(|env\(|attr\(|calc\(|min\(|max\(|clamp\(/.test(value)) return false;
+    if (prop === "position") return value === "static";
+    if (prop.startsWith("margin")) return !value.includes("-");
+    return false;
+  };
+  const watched = (prop) => hideProps.has(prop) || prop.startsWith("animation") || isShift(prop);
   // 조건(@media 등)이나 맞는지 알 수 없는 선택자라도 숨기는 값이면 실패한다. 보이는 값은 어느 경우든 해가 없다.
-  const hideRules = rules.filter((rule) => rule.declarations.some(([prop]) => hideProps.has(prop) || prop.startsWith("animation")));
+  const hideRules = rules.filter((rule) => rule.declarations.some(([prop]) => watched(prop)));
   // 그룹의 ::before 말고는 사슬 요소(조상·그룹·버튼)에 가상 요소를 그리지 않는다. ::after 같은 덮개가 표식이나 글자를 가리지 못하게,
   // 이런 규칙에는 상자 크기 계산과 움직임 끄기만 허용한다(지금은 *::before·*::after의 box-sizing과 움직임 줄이기뿐이다).
   const pseudoRules = rules.filter((rule) => rule.selectors.some(({ pseudo }) => pseudo !== null));
@@ -1905,20 +1916,30 @@ function modeModel(css = indicatorCss().css) {
           const { match } = matchRule(rule, chain, index, null);
           if (match === NO_MATCH) continue;
           for (const [prop, raw] of rule.declarations) {
-            if (!hideProps.has(prop) && !prop.startsWith("animation")) continue;
             const label = `${element.tag} ← ${rule.selectorText} { ${prop}: ${raw} }`;
-            assert.ok(visibleValue(prop, raw.replace(/\s*!\s*important\s*$/i, "")), `답변 모드가 보이지 않게 된다: ${label}`);
+            const plain = raw.replace(/\s*!\s*important\s*$/i, "");
+            if (isShift(prop)) {
+              if (index < chain.length - 2) assert.ok(shiftValue(prop, plain), `조상이 답변 모드를 화면 밖으로 밀 수 있다: ${label}`);
+              continue;
+            }
+            if (!watched(prop)) continue;
+            assert.ok(visibleValue(prop, plain), `답변 모드가 보이지 않게 된다: ${label}`);
           }
         }
       });
     }
   };
-  return { value, assertVisibleChain, assertDesignTokens };
+  // 대상 요소의 계산된 스타일 전체(움직임·사용자 지정 속성 제외). 기대값과 통째로 비교해 새 속성이나 바뀐 값을 모두 잡는다.
+  const snapshot = (state, target) => {
+    const keys = new Set(computed(state, target).flatMap(({ map }) => Object.keys(map)));
+    return Object.fromEntries([...keys].filter((prop) => !prop.startsWith("--") && !motion.has(prop)).map((prop) => [prop, value(state, target, prop)]));
+  };
+  return { value, assertVisibleChain, assertDesignTokens, snapshot };
 }
 
 // 네 상태 판정. 실제 CSS에도, 메모리에서 일부러 망가뜨린 CSS에도 같은 판정을 돌린다.
 function assertModeStates(css) {
-  const { value, assertVisibleChain, assertDesignTokens } = modeModel(css);
+  const { value, assertVisibleChain, assertDesignTokens, snapshot } = modeModel(css);
   // 실제 토큰이 설계 문서 색·효과 표와 같아야 아래의 var() 이름 비교가 실제 색·그림자를 뜻한다.
   for (const theme of ["flat", "neu"]) assertDesignTokens(theme);
   const flatInstant = { theme: "flat", indicator: "instant" };
@@ -2005,6 +2026,46 @@ function assertModeStates(css) {
   for (const state of [neuInstant, neuReady]) assert.equal(value(state, "group", "border-width"), "0");
   // 그룹·버튼과 조상은 네 상태 모두 보인다.
   for (const state of all) assertVisibleChain(state);
+
+  // 대상 요소의 계산된 스타일 전체를 상태별 기대값과 통째로 비교한다(움직임·사용자 지정 속성은 다른 검사가 본다).
+  // 윤곽선·채움·그림자 같은 속성을 새로 얹거나 다른 상태의 값을 바꾸면 여기서 실패한다. CSS를 바꿀 때는 이 표도 함께 고친다.
+  const halo = "-1px 0 var(--color-surface), 1px 0 var(--color-surface), 0 -1px var(--color-surface), 0 1px var(--color-surface)";
+  const buttonBase = {
+    "box-sizing": "border-box", font: "inherit", "min-height": "var(--touch)", "min-width": "var(--touch)", padding: "0 12px",
+    "border-width": "2px", "border-style": "solid", "border-radius": "var(--radius-pill)", "font-weight": "600", cursor: "pointer",
+  };
+  const idle = { ...buttonBase, color: "var(--color-text-muted)", "background-color": "transparent", "border-color": "transparent" };
+  const pressedButton = {
+    [JSON.stringify(flatInstant)]: { ...buttonBase, color: "var(--color-school-blue)", "background-color": "var(--color-surface)", "border-color": "var(--color-school-blue)" },
+    [JSON.stringify(flatReady)]: { ...buttonBase, color: "var(--color-school-blue)", "background-color": "transparent", "border-color": "transparent", "text-shadow": halo },
+    [JSON.stringify(neuInstant)]: { ...buttonBase, color: "var(--color-school-blue)", "background-color": "var(--color-surface)", "border-color": "transparent", "box-shadow": "var(--shadow-recessed)" },
+    [JSON.stringify(neuReady)]: { ...buttonBase, color: "var(--color-school-blue)", "background-color": "transparent", "border-color": "transparent", "text-shadow": halo },
+  };
+  const markBase = {
+    "box-sizing": "border-box", content: '""', position: "absolute", top: "3px", bottom: "3px",
+    left: "var(--indicator-left, 0px)", right: "var(--indicator-right, 0px)", "min-width": "24px",
+    "background-color": "var(--color-surface)", "border-width": "2px", "border-style": "solid", "border-color": "var(--color-school-blue)",
+    "border-radius": "var(--radius-pill)", "z-index": "-1", "pointer-events": "none",
+  };
+  const mark = {
+    [JSON.stringify(flatInstant)]: { ...markBase, opacity: "0" },
+    [JSON.stringify(flatReady)]: { ...markBase, opacity: "1" },
+    [JSON.stringify(neuInstant)]: { ...markBase, opacity: "0" },
+    [JSON.stringify(neuReady)]: { ...markBase, opacity: "1", "border-color": "transparent", "box-shadow": "var(--shadow-recessed)" },
+  };
+  const groupBase = {
+    "box-sizing": "border-box", position: "relative", isolation: "isolate", display: "inline-flex", padding: "3px",
+    "background-color": "var(--color-paper)", "box-shadow": "var(--shadow-input)", "border-radius": "var(--radius-pill)",
+  };
+  for (const state of all) {
+    const key = JSON.stringify(state);
+    assert.deepStrictEqual(snapshot(state, "button"), pressedButton[key], `고른 버튼 전체 스타일: ${key}`);
+    assert.deepStrictEqual(snapshot({ ...state, pressed: false }, "button"), state.indicator === "ready" ? { ...idle, "text-shadow": halo } : idle, `고르지 않은 버튼 전체 스타일: ${key}`);
+    assert.deepStrictEqual(snapshot(state, "before"), mark[key], `표식 전체 스타일: ${key}`);
+    assert.deepStrictEqual(snapshot(state, "group"), state.theme === "flat"
+      ? { ...groupBase, "border-width": "1px", "border-style": "solid", "border-color": "var(--color-control-border)" }
+      : { ...groupBase, "border-width": "0", "border-style": "none", "border-color": "currentcolor" }, `그룹 전체 스타일: ${key}`);
+  }
 }
 
 test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시를 버튼과 표식 중 한 곳만 맡는다", () => {
@@ -2080,6 +2141,9 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "빈 값으로 지운 그림자 토큰": `${css}\nhtml[data-theme="neumorphic"] {\n  --shadow-recessed: ;\n}\n`,
     "평면 ready 버튼에 테두리 그림자": `${css}\nhtml:not([data-theme="neumorphic"]) [class~="mode-group"][data-indicator="ready"] .mode-button[aria-pressed="true"] {\n  box-shadow: inset 0 0 0 3px var(--color-school-blue);\n}\n`,
     "조상 높이 0과 넘침 잘라내기": `${css}\n.ask-actions {\n  max-height: 0;\n  overflow: hidden;\n}\n`,
+    "ready 고른 버튼에 윤곽선": `${css}\n[class~="mode-group"][data-indicator="ready"] .mode-button[aria-pressed="true"] {\n  outline: 2px solid var(--color-school-blue);\n  outline-offset: 2px;\n}\n`,
+    "음각양각 ready 표식을 강조색으로 채움": `${css}\nhtml[data-theme="neumorphic"] [class~="mode-group"][data-indicator="ready"]::before {\n  background-color: var(--color-school-blue);\n}\n`,
+    "조상을 화면 밖으로 밀기": `${css}\n.ask-actions {\n  position: relative;\n  left: -200vw;\n}\n`,
     "표식을 덮는 그룹 ::after": `${css}\n.mode-group::after {\n  content: "";\n  position: absolute;\n  inset: 0;\n  background: var(--color-paper);\n  z-index: -1;\n  pointer-events: none;\n}\n`,
     "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
