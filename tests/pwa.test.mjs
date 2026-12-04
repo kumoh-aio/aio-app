@@ -158,32 +158,43 @@ test(`activate removes only v0 through v${SHELL_VERSION - 1} app caches and pres
   assert.equal(calls.claimed, 1);
 });
 
-// 여는 태그부터 짝이 맞는 </div>까지 잘라 낸다. 안쪽 <div>는 깊이를 세어 건너뛴다.
-function divBlock(html, openTag) {
-  const start = html.indexOf(openTag);
+// openPattern에 맞는 여는 태그부터 짝이 맞는 닫는 태그까지 잘라 낸다.
+// 같은 이름의 안쪽 태그는 깊이를 세어 건너뛴다. 짝을 못 찾으면 빈 문자열이다.
+function tagBlock(html, openPattern, tag) {
+  const start = html.search(openPattern);
   if (start < 0) return "";
-  const tags = /<div\b[^>]*>|<\/div>/g;
+  const close = `</${tag}>`;
+  const tags = new RegExp(`<${tag}\\b[^>]*>|</${tag}>`, "g");
   tags.lastIndex = start;
   let depth = 0;
   for (let match; (match = tags.exec(html));) {
-    depth += match[0] === "</div>" ? -1 : 1;
+    depth += match[0] === close ? -1 : 1;
     if (depth === 0) return html.slice(start, tags.lastIndex);
   }
   return "";
 }
 
-test("more card block stops at its own closing div", () => {
-  const html = '<div class="card appearance-card"><fieldset class="appearance-group"><div>a</div></fieldset></div>'
-    + '<fieldset class="appearance-group"></fieldset></section>';
-  const block = divBlock(html, '<div class="card appearance-card">');
-  assert.equal(block.split("<fieldset").length, 2, "a group moved after the card's closing div is outside the block");
-  assert.equal(divBlock(html, '<div class="missing">'), "");
+const MORE_VIEW = /<section[^>]*data-view="more"/;
+const APPEARANCE_CARD = /<div class="card appearance-card">/;
+
+test("more view and card blocks stop at their own closing tags", () => {
+  const card = '<div class="card appearance-card"><fieldset class="appearance-group"><div>a</div></fieldset></div>'
+    + '<fieldset class="appearance-group"></fieldset>';
+  assert.equal(tagBlock(card, APPEARANCE_CARD, "div").split("<fieldset").length, 2,
+    "a group moved after the card's closing div is outside the block");
+  const page = '<main><section class="view" data-view="more"><section class="home-section">설정</section></section>'
+    + '<section class="card install-card" data-install="android"></section></main>';
+  const view = tagBlock(page, MORE_VIEW, "section");
+  assert.ok(view.includes("설정"), "nested section stays inside");
+  assert.doesNotMatch(view, /install-card/, "a card moved after the more view's closing section is outside the block");
+  assert.equal(tagBlock(page, /<div class="missing">/, "div"), "");
 });
 
 test("more view replaces the empty card with static Android Chrome and iOS Safari install guides", () => {
   const html = read("web/index.html").toString();
-  const view = html.match(/<section[^>]*data-view="more"[\s\S]*?<\/main>/)?.[0] ?? "";
-  assert.ok(view, "more view exists");
+  // 더보기 뷰의 짝이 맞는 </section>까지만 본다. 뷰 밖으로 옮긴 카드는 잡히지 않는다.
+  const view = tagBlock(html, MORE_VIEW, "section");
+  assert.ok(view, "more view exists and closes");
   assert.doesNotMatch(view, /empty-state|들어갈 예정/);
   assert.match(view, /홈 화면에 아이오 설치하기/);
   for (const [platform, heading] of [["android", "Android · Chrome"], ["ios", "iPhone · Safari"]]) {
@@ -195,7 +206,7 @@ test("more view replaces the empty card with static Android Chrome and iOS Safar
   }
   // 설계 문서 더보기 행의 구분(카드 경계·볼록, 옵션 경계·오목)은 이 클래스 구성을 전제로 한다.
   assert.equal(view.split('class="card appearance-card"').length, 2, "one appearance card");
-  const settings = divBlock(view, '<div class="card appearance-card">');
+  const settings = tagBlock(view, APPEARANCE_CARD, "div");
   assert.ok(settings, "appearance card closes");
   const groups = [...settings.matchAll(/<fieldset class="appearance-group">\s*<legend>([^<]+)<\/legend>/g)].map((match) => match[1]);
   assert.deepEqual(groups, ["색 모드", "입체 효과"], "color and effect groups inside the appearance card");
