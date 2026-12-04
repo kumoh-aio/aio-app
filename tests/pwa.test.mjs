@@ -158,6 +158,28 @@ test(`activate removes only v0 through v${SHELL_VERSION - 1} app caches and pres
   assert.equal(calls.claimed, 1);
 });
 
+// 여는 태그부터 짝이 맞는 </div>까지 잘라 낸다. 안쪽 <div>는 깊이를 세어 건너뛴다.
+function divBlock(html, openTag) {
+  const start = html.indexOf(openTag);
+  if (start < 0) return "";
+  const tags = /<div\b[^>]*>|<\/div>/g;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let match; (match = tags.exec(html));) {
+    depth += match[0] === "</div>" ? -1 : 1;
+    if (depth === 0) return html.slice(start, tags.lastIndex);
+  }
+  return "";
+}
+
+test("more card block stops at its own closing div", () => {
+  const html = '<div class="card appearance-card"><fieldset class="appearance-group"><div>a</div></fieldset></div>'
+    + '<fieldset class="appearance-group"></fieldset></section>';
+  const block = divBlock(html, '<div class="card appearance-card">');
+  assert.equal(block.split("<fieldset").length, 2, "a group moved after the card's closing div is outside the block");
+  assert.equal(divBlock(html, '<div class="missing">'), "");
+});
+
 test("more view replaces the empty card with static Android Chrome and iOS Safari install guides", () => {
   const html = read("web/index.html").toString();
   const view = html.match(/<section[^>]*data-view="more"[\s\S]*?<\/main>/)?.[0] ?? "";
@@ -173,7 +195,8 @@ test("more view replaces the empty card with static Android Chrome and iOS Safar
   }
   // 설계 문서 더보기 행의 구분(카드 경계·볼록, 옵션 경계·오목)은 이 클래스 구성을 전제로 한다.
   assert.equal(view.split('class="card appearance-card"').length, 2, "one appearance card");
-  const settings = view.match(/<div class="card appearance-card">[\s\S]*?<\/section>/)?.[0] ?? "";
+  const settings = divBlock(view, '<div class="card appearance-card">');
+  assert.ok(settings, "appearance card closes");
   const groups = [...settings.matchAll(/<fieldset class="appearance-group">\s*<legend>([^<]+)<\/legend>/g)].map((match) => match[1]);
   assert.deepEqual(groups, ["색 모드", "입체 효과"], "color and effect groups inside the appearance card");
   assert.equal(settings.split("<fieldset").length, 3, "no other fieldset in the appearance card");
