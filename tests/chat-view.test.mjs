@@ -238,8 +238,7 @@ function fakeSend(script = () => doneState()) {
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function mount({ storage = fakeStorage(), send = fakeSend().send, history = fakeHistory(), handwriting, quickActions, sendIcon } = {}) {
-  const doc = fakeDocument();
+function mount({ doc = fakeDocument(), storage = fakeStorage(), send = fakeSend().send, history = fakeHistory(), handwriting, quickActions, sendIcon } = {}) {
   const root = doc.createElement("div");
   const chat = mountChat({ root, doc, storage, send, history, handwriting, quickActions, sendIcon });
   const q = {
@@ -923,10 +922,32 @@ test("syncHomeMode는 홈이나 저장값이 없으면 아무것도 하지 않�
 });
 
 test("아이오에서 연속으로 고른 답변 모드를 다시 열 때도 같은 위치에 표시한다", () => {
-  const { q, root, chat } = mount();
+  const doc = fakeDocument();
+  const styleReads = [];
+  const getComputedStyle = doc.defaultView.getComputedStyle;
+  doc.defaultView.getComputedStyle = (node, pseudo) => {
+    if (pseudo === "::before") {
+      styleReads.push([
+        node,
+        node.getAttribute("data-indicator"),
+        node.style.get("--indicator-left"),
+        node.style.get("--indicator-right"),
+      ]);
+    }
+    return getComputedStyle(node);
+  };
+  const { q, root, chat } = mount({ doc });
   const fast = q.mode("fast");
   const deep = q.mode("deep");
   const group = fast.parentElement;
+  assert.equal(group.className, "mode-group");
+  assert.equal(group.getAttribute("role"), "group");
+  assert.equal(group.getAttribute("aria-label"), "답변 모드");
+  const buttons = group.findAll((node) => node.tagName === "BUTTON");
+  assert.deepEqual(buttons.map((button) => button.getAttribute("data-mode")), ["fast", "deep"]);
+  assert.deepEqual(buttons.map((button) => button.getAttribute("aria-pressed")), ["true", "false"]);
+  assert.deepEqual(styleReads.splice(0), [[group, "instant", "1px", "75px"]]);
+  assert.equal(group.getAttribute("data-indicator"), "ready");
   for (const button of [deep, fast, deep, fast]) button.dispatch("click");
   assert.equal(group.getAttribute("data-indicator-dir"), "back");
   assert.equal(group.style.get("--indicator-left"), "1px");
@@ -948,16 +969,19 @@ test("아이오에서 연속으로 고른 답변 모드를 다시 열 때도 같
   q.lang().dispatch("change");
   assert.deepEqual(placements.splice(0), ["instant", "instant"]);
 
+  styleReads.length = 0;
   root.hidden = true;
   chat.refresh();
   assert.equal(group.hasAttribute("data-indicator"), false);
+  assert.deepEqual(styleReads, []);
   root.hidden = false;
   chat.refresh();
   assert.deepEqual(placements, ["instant", "instant"]);
+  assert.deepEqual(styleReads, [[group, "instant", "1px", "75px"]]);
   assert.equal(group.getAttribute("data-indicator"), "ready");
   assert.equal(group.style.get("--indicator-left"), "1px");
   assert.equal(group.style.get("--indicator-right"), "75px");
-  assert.equal(fast.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(buttons.map((button) => button.getAttribute("aria-pressed")), ["true", "false"]);
 });
 
 test("추천 칩은 현재 모드·언어로 질문한다", async () => {

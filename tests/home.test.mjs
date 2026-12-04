@@ -116,12 +116,24 @@ class FakeElement {
   }
 }
 
-function fakeDocument() {
+function fakeDocument(borderWidth = "1px") {
+  const placements = [];
   const doc = {
     activeElement: null,
+    placements,
     defaultView: {
       addEventListener() {},
-      getComputedStyle: () => ({ borderLeftWidth: "1px", borderRightWidth: "1px" }),
+      getComputedStyle(element, pseudo) {
+        if (pseudo === "::before") {
+          placements.push({
+            state: element.getAttribute("data-indicator"),
+            left: element.style.get("--indicator-left"),
+            right: element.style.get("--indicator-right"),
+          });
+          return {};
+        }
+        return { borderLeftWidth: borderWidth, borderRightWidth: borderWidth };
+      },
     },
   };
   doc.createElement = (tag) => new FakeElement(doc, tag);
@@ -158,8 +170,8 @@ const FAKE_GUIDE = [
   { title: "가상 식당", url: "https://example.invalid/food" },
 ];
 
-function mount({ storage = fakeStorage(), loadCampusGuide = async () => FAKE_GUIDE } = {}) {
-  const doc = fakeDocument();
+function mount({ storage = fakeStorage(), loadCampusGuide = async () => FAKE_GUIDE, borderWidth } = {}) {
+  const doc = fakeDocument(borderWidth);
   const root = doc.createElement("div");
   const moves = [];
   const home = mountHome({
@@ -248,6 +260,25 @@ test("많이 묻는 질문은 질문만 담는다", () => {
 });
 
 // ---- 화면 ----
+
+for (const [appearance, borderWidth, left, right] of [
+  ["평면", "1px", "1px", "75px"],
+  ["음각양각", "0px", "2px", "76px"],
+]) {
+  test(`${appearance} 홈은 클릭 전에 답변 모드 선택 표시의 첫 좌표를 확정한다`, () => {
+    const { doc, q } = mount({ borderWidth });
+    const fast = q.mode("fast");
+    const deep = q.mode("deep");
+    const group = fast.parentElement;
+
+    assert.deepEqual(doc.placements, [{ state: "instant", left, right }]);
+    assert.equal(group.getAttribute("data-indicator"), "ready");
+    assert.equal(group.style.get("--indicator-left"), left);
+    assert.equal(group.style.get("--indicator-right"), right);
+    assert.equal(fast.getAttribute("aria-pressed"), "true");
+    assert.equal(deep.getAttribute("aria-pressed"), "false");
+  });
+}
 
 test("홈은 질문 상자, 바로가기, 많이 묻는 질문, 캠퍼스 바로가기 순서로 그린다", async () => {
   const { root, home, q } = mount();
