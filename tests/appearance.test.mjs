@@ -1793,6 +1793,11 @@ function modeModel(css = indicatorCss().css) {
           if (match === MAYBE_MATCH || rule.atRules.length) {
             const label = `${where} { ${prop}: ${raw} }`;
             assert.ok(transientSafe.has(prop) || timingCustom.test(prop), `조건을 알 수 없는 규칙은 판정 밖 속성만 쓴다: ${label}`);
+            // 윤곽선은 키보드 포커스 표시에만 쓴다. 조건(@media)으로 감싸거나 포커스가 아닌 선택자에 걸면 선택 표시가 둘로 보인다.
+            if (prop.startsWith("outline")) {
+              assert.ok(!rule.atRules.length && rule.selectors.every(({ parts }) => parts.some(({ compound }) =>
+                compound.pseudos.some(({ name }) => /^focus(?:-visible|-within)?$/.test(name)))), `윤곽선은 포커스 선택자에서만 쓴다: ${label}`);
+            }
             assert.ok(!/!\s*important\s*$/i.test(raw) || motion.has(prop), `!important는 움직임 속성에만 쓴다: ${label}`);
             checkMotion(prop, raw, label);
             return;
@@ -1843,6 +1848,11 @@ function modeModel(css = indicatorCss().css) {
         assert.equal(resolveDeep(`var(--${token})`, tokens).toUpperCase(), expected[scheme],
           `--${token}가 설계 문서 표와 다르다: ${theme} 앱 ${variant.colorMode} · 기기 ${variant.os}`);
       }
+      // 조상 여백에 쓰는 길이 토큰은 작은 px 값이어야 한다(그룹을 화면 밖으로 밀지 않게).
+      for (const token of ["gap", "tab-height"]) {
+        const length = Number(resolveDeep(`var(--${token})`, tokens).match(/^(\d+(?:\.\d+)?)px$/)?.[1]);
+        assert.ok(length >= 0 && length <= 100, `--${token}는 100px 이하 px 값이다: ${theme} 앱 ${variant.colorMode}`);
+      }
     }
   };
 
@@ -1881,9 +1891,15 @@ function modeModel(css = indicatorCss().css) {
   };
   // 조상(그룹 위 요소)은 그룹을 화면 밖으로 밀지 않는다. 위치 지정·오프셋은 쓰지 않고, 여백에는 음수를 쓰지 않는다.
   // 그룹·버튼·표식 자신의 위치와 여백은 아래 snapshot이 전체 값으로 고정한다.
-  const isShift = (prop) => prop === "position" || /^(?:top|right|bottom|left|inset(?:-.+)?)$/.test(prop) || prop.startsWith("margin");
+  // 안쪽 여백(padding)과 항목 간격(gap)도 그룹을 밀어낼 수 있다. 조상에서는 지금 쓰는 작은 길이(0, 99px 이하, var(--gap),
+  // 아래 탭 높이를 더한 아래 여백)만 허용한다. --gap·--tab-height 값 자체는 assertDesignTokens가 100px 이하인지 본다.
+  const isShift = (prop) => prop === "position" || /^(?:top|right|bottom|left|inset(?:-.+)?)$/.test(prop)
+    || prop.startsWith("margin") || prop.startsWith("padding") || /^(?:gap|row-gap|column-gap)$/.test(prop);
+  const smallLength = (token) => token === "0" || token === "var(--gap)"
+    || (/^\d{1,2}px$/.test(token)) || token === "calc(var(--tab-height) + env(safe-area-inset-bottom, 0px) + var(--gap))";
   const shiftValue = (prop, raw) => {
     const value = raw.trim().toLowerCase();
+    if (prop.startsWith("padding") || /gap$/.test(prop)) return cssSplitTop(value, " ").every(smallLength);
     if (/var\(|env\(|attr\(|calc\(|min\(|max\(|clamp\(/.test(value)) return false;
     if (prop === "position") return value === "static";
     if (prop.startsWith("margin")) return !value.includes("-");
@@ -2144,6 +2160,10 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "ready 고른 버튼에 윤곽선": `${css}\n[class~="mode-group"][data-indicator="ready"] .mode-button[aria-pressed="true"] {\n  outline: 2px solid var(--color-school-blue);\n  outline-offset: 2px;\n}\n`,
     "음각양각 ready 표식을 강조색으로 채움": `${css}\nhtml[data-theme="neumorphic"] [class~="mode-group"][data-indicator="ready"]::before {\n  background-color: var(--color-school-blue);\n}\n`,
     "조상을 화면 밖으로 밀기": `${css}\n.ask-actions {\n  position: relative;\n  left: -200vw;\n}\n`,
+    "조건부 규칙의 윤곽선": `${css}\n@media (min-width: 1px) {\n  [class~="mode-group"][data-indicator="ready"] .mode-button[aria-pressed="true"] {\n    outline: 2px solid var(--color-school-blue);\n    outline-offset: 2px;\n  }\n}\n`,
+    "조상 안쪽 여백으로 밀기": `${css}\n.ask-actions {\n  padding-left: 200vw;\n}\n`,
+    "조상 항목 간격으로 밀기": `${css}\n.chat-toolbar {\n  gap: 200vw;\n}\n`,
+    "여백 토큰 키우기": css.replace("--gap: 16px;", "--gap: 200vw;"),
     "표식을 덮는 그룹 ::after": `${css}\n.mode-group::after {\n  content: "";\n  position: absolute;\n  inset: 0;\n  background: var(--color-paper);\n  z-index: -1;\n  pointer-events: none;\n}\n`,
     "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
