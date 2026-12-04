@@ -94,6 +94,39 @@ function setup({ fetchLogin, fetchDiagnosis, fetchStudents } = {}) {
   return { root, view, calls, shown, errors, select, choose, submit, get clears() { return clears; } };
 }
 
+test("목록 로딩과 진단 요청 중에는 제출 버튼이 비활성화되고 응답 뒤 다시 활성화된다", async () => {
+  const studentResponse = deferred();
+  const diagnosisStarted = deferred();
+  const diagnosisResponse = deferred();
+  const flow = setup({
+    fetchStudents: () => studentResponse.promise,
+    fetchDiagnosis: () => {
+      diagnosisStarted.resolve();
+      return diagnosisResponse.promise;
+    },
+  });
+  const button = flow.root.find("data-demo-form").children.find(
+    (child) => child.tagName === "BUTTON" && child.type === "submit",
+  );
+
+  const loading = flow.view.refresh();
+  assert.equal(button.disabled, true);
+  studentResponse.resolve(Response.json({ students }));
+  await loading;
+  assert.equal(button.disabled, false);
+
+  const submitting = flow.submit();
+  assert.equal(button.disabled, true);
+  await Promise.race([diagnosisStarted.promise, submitting]);
+  assert.deepEqual(flow.shown, [students[0].id]);
+  assert.equal(button.disabled, true);
+  diagnosisResponse.resolve(Response.json({
+    profile: { id: students[0].id, is_fictional: true }, items: [],
+  }));
+  await submitting;
+  assert.equal(button.disabled, false);
+});
+
 for (const student of students) {
   test(`${student.id} 목록 → 로그인 → 진단 순서와 공개 시연 본문·ID 전달`, async () => {
     const flow = setup();
