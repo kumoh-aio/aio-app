@@ -1045,7 +1045,7 @@ test("답변 모드 선택 표시는 data-indicator가 붙은 그룹 안에서 �
       if (!/\.(?:mode-group|tab-bar)\[data-indicator/.test(part)) continue;
       // 표식이 보이는 ready에서 버튼에 적용한 강조를 바꾼다.
       // 버튼 자체 전환을 끄는 규칙은 instant에도 걸려야 하므로 예외다.
-      if (/\s\.(?:mode-button|mode-deep|tab)(?![\w-])/.test(part) && body.trim() !== "transition: none;") {
+      if (/\s\.(?:mode-button|tab)(?![\w-])/.test(part) && body.trim() !== "transition: none;") {
         assert.match(part, /\[data-indicator="ready"\]/, `instant에서 기존 강조를 바꾸지 않는다: ${part}`);
       }
       if (/opacity:\s*1/.test(body)) assert.match(part, /\[data-indicator="ready"\]/, `표식은 ready에서만 보인다: ${part}`);
@@ -1244,7 +1244,7 @@ test("선택 표시: 안착과 전환 중 글자 4.5:1, 표식 경계 3:1을 라
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!/transition:/.test(body) || /transition:\s*none/.test(body)) continue;
     for (const part of selector.split(",").map((text) => text.trim())) {
-      assert.doesNotMatch(part, /\[data-indicator[^\]]*\][^,]*\s\.mode-(?:button|deep)/, `버튼 전환을 다시 켜지 않는다: ${part}`);
+      assert.doesNotMatch(part, /\[data-indicator[^\]]*\][^,]*\s\.mode-button/, `버튼 전환을 다시 켜지 않는다: ${part}`);
     }
   }
   const edgeWidth = Number(rule(".mode-group[data-indicator]::before").match(/border:\s*(\d+)px/)?.[1]);
@@ -1265,6 +1265,164 @@ test("선택 표시: 안착과 전환 중 글자 4.5:1, 표식 경계 3:1을 라
       assertContrast(resolve(indicatorEdge), resolve(face), 3, `${mode} indicator edge on ${face}`);
     }
     for (const ink of [tabInk, tabIdle]) assertContrast(resolve(ink), resolve(tabBack), 4.5, `${mode} tab ${ink}`);
+  }
+});
+
+// 답변 모드 규칙을 선택자 하나씩 펼쳐 상태별로 이기는 선언을 고른다. :is() 묶음과 쉼표 묶음만 펼친다.
+function modeCascade() {
+  const { css } = indicatorCss();
+  const expand = (raw) => {
+    const grouped = raw.match(/^(.*?):is\((.*)\)(.*)$/);
+    if (grouped) return grouped[2].split(",").map((item) => `${grouped[1]}${item.trim()}${grouped[3]}`.trim());
+    return raw.split(",").map((part) => part.trim());
+  };
+  const rules = [];
+  for (const [, selectorText, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const raw = selectorText.trim().replace(/\s+/g, " ");
+    const declarations = Object.fromEntries([...body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)]
+      .map(([, prop, value]) => [prop, value.trim().replace(/\s+/g, " ")]));
+    for (const selector of expand(raw)) rules.push({ selector, declarations, order: rules.length });
+  }
+  const specificity = (selector) => {
+    const plain = selector.replace(/:(?:not|is)\(/g, " ").replace(/\)/g, " ");
+    const classes = (plain.match(/\.[\w-]+|\[[^\]]+\]|(?<!:):(?!:)[\w-]+/g) ?? []).length;
+    const types = (plain.replace(/\[[^\]]+\]/g, "").match(/(?:^|[\s>+~])[a-z][\w-]*|::[\w-]+/g) ?? []).length;
+    return classes * 100 + types;
+  };
+  const readProp = (declarations, prop) => {
+    if (declarations[prop] !== undefined) return declarations[prop];
+    const border = declarations.border?.match(/^(\d+px) solid (.+)$/);
+    if (prop === "border-width" && border) return border[1];
+    if (prop === "border-color" && border) return border[2];
+    return undefined;
+  };
+  const value = (selectors, prop) => rules
+    .filter((rule) => selectors.includes(rule.selector) && readProp(rule.declarations, prop) !== undefined)
+    .sort((a, b) => specificity(a.selector) - specificity(b.selector) || a.order - b.order)
+    .map((rule) => readProp(rule.declarations, prop))
+    .at(-1);
+  return { rules, value };
+}
+
+test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시를 버튼과 표식 중 한 곳만 맡는다", () => {
+  const { rules, value } = modeCascade();
+  const N = 'html[data-theme="neumorphic"] ';
+  const pressed = '.mode-button[aria-pressed="true"]';
+  const buttons = {
+    flatInstant: [".mode-button", pressed, ".mode-group[data-indicator] .mode-button"],
+  };
+  buttons.flatReady = [...buttons.flatInstant,
+    '.mode-group[data-indicator="ready"] .mode-button',
+    `.mode-group[data-indicator="ready"] ${pressed}`];
+  buttons.neuInstant = [...buttons.flatInstant, N + pressed, `${N}.mode-group:not([data-indicator="ready"]) ${pressed}`];
+  buttons.neuReady = [...buttons.flatReady, N + pressed];
+  const marks = { flatInstant: [".mode-group[data-indicator]::before"] };
+  marks.flatReady = [...marks.flatInstant, '.mode-group[data-indicator="ready"]::before'];
+  marks.neuInstant = marks.flatInstant;
+  marks.neuReady = [...marks.flatReady, `${N}.mode-group[data-indicator="ready"]::before`];
+
+  // 표에 없는 규칙이 생기면 아래 판정이 그 규칙을 놓치므로 먼저 막는다.
+  const known = new Set([...Object.values(buttons), ...Object.values(marks)].flat().concat(
+    '.mode-group[data-indicator="ready"][data-indicator-dir="forward"]::before',
+    '.mode-group[data-indicator="ready"][data-indicator-dir="back"]::before'));
+  for (const { selector } of rules) {
+    if (/\.mode-button|\.mode-group[^\s]*::before/.test(selector)) assert.ok(known.has(selector), `상태 표에 없는 규칙: ${selector}`);
+  }
+  const dirOnly = rules.filter(({ selector }) => /data-indicator-dir/.test(selector) && /mode-group/.test(selector));
+  for (const { declarations } of dirOnly) assert.deepEqual(Object.keys(declarations), ["transition"], "방향 규칙은 전환만 바꾼다");
+
+  // 평면 instant: 버튼이 면색 채움과 2px 강조색 경계를 그리고 표식은 숨는다.
+  assert.equal(value(buttons.flatInstant, "background"), "var(--color-surface)");
+  assert.equal(value(buttons.flatInstant, "border-width"), "2px");
+  assert.equal(value(buttons.flatInstant, "border-color"), "var(--color-school-blue)");
+  assert.equal(value(buttons.flatInstant, "box-shadow"), undefined);
+  assert.equal(value(marks.flatInstant, "opacity"), "0");
+  // 평면 ready: 버튼 채움·경계는 투명하고 표식이 면색 채움과 2px 강조색 경계를 맡는다.
+  assert.equal(value(buttons.flatReady, "background"), "transparent");
+  assert.equal(value(buttons.flatReady, "border-color"), "transparent");
+  assert.equal(value(marks.flatReady, "opacity"), "1");
+  assert.equal(value(marks.flatReady, "background"), "var(--color-surface)");
+  assert.equal(value(marks.flatReady, "border-width"), "2px");
+  assert.equal(value(marks.flatReady, "border-color"), "var(--color-school-blue)");
+  assert.equal(value(marks.flatReady, "box-shadow"), undefined);
+  // 음각양각 instant: 버튼이 오목하고 경계는 투명하며 표식은 숨는다.
+  assert.equal(value(buttons.neuInstant, "box-shadow"), "var(--shadow-recessed)");
+  assert.equal(value(buttons.neuInstant, "border-color"), "transparent");
+  assert.equal(value(marks.neuInstant, "opacity"), "0");
+  // 음각양각 ready: 표식이 투명 경계로 오목하고 버튼에는 그림자를 겹치지 않는다.
+  assert.equal(value(marks.neuReady, "opacity"), "1");
+  assert.equal(value(marks.neuReady, "border-color"), "transparent");
+  assert.equal(value(marks.neuReady, "box-shadow"), "var(--shadow-recessed)");
+  assert.equal(value(buttons.neuReady, "box-shadow"), undefined);
+  assert.equal(value(buttons.neuReady, "border-color"), "transparent");
+
+  // 고른 글자는 두 모드·두 상태 모두 강조색이다. 모드별 색 규칙은 없다.
+  for (const list of Object.values(buttons)) assert.equal(value(list, "color"), "var(--color-school-blue)");
+  assert.equal(value([".mode-button"], "color"), "var(--color-text-muted)");
+  // 좌표 기준이 되는 그룹 경계는 평면 1px, 음각양각 0px이다.
+  const { css } = indicatorCss();
+  assert.equal(value([".mode-group"], "border"), "var(--border-control)");
+  assert.match(css.match(/(?:^|\})\s*:root\s*\{([^{}]*)\}/)?.[1] ?? "", /--border-control:\s*1px solid var\(--color-control-border\);/);
+  assert.match(css.match(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/)?.[1] ?? "", /--border-control:\s*0;/);
+});
+
+test("선택 표시: 설계 문서의 상태 표와 색 표는 CSS와 같고 지운 모드별 색 설명이 없다", () => {
+  const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const at = design.indexOf("## 답변 모드·아래 탭 선택 표시");
+  const next = design.indexOf("\n## ", at + 1);
+  const section = design.slice(at, next === -1 ? undefined : next);
+  assert.ok(at >= 0, "설계 절");
+
+  for (const gone of ["mode-deep", ":has(", "노랑", "깊이 생각 글자", "첫 선택 때", "경계 --color-text,"]) {
+    assert.ok(!section.includes(gone), `지운 설명: ${gone}`);
+  }
+  assert.doesNotMatch(section, /^\|[^|\n]*`--color-text`[^|\n]*\|/m, "깊이 생각 --color-text 행");
+  assert.match(section, /```text[\s\S]*세그먼트 · 평면[\s\S]*세그먼트 · 음각양각[\s\S]*```/, "평면·음각양각 와이어프레임");
+  assert.match(section, /`instant`[^\n]*같은 호출에서 `ready`/, "instant는 같은 호출에서 ready가 된다");
+
+  // 상태 표: 행마다 CSS에서 확인한 값이 칸에 적혀 있다.
+  const stateRows = Object.fromEntries([...section.matchAll(/^\| (평면|음각양각) \| ([^|\n]+) \| ([^|\n]+) \|$/gm)]
+    .map(([, effect, instant, ready]) => [effect, { instant, ready }]));
+  const expectCell = (cell, words, label) => { for (const word of words) assert.ok(cell?.includes(word), `${label}: ${word}`); };
+  expectCell(stateRows["평면"]?.instant, ["`--color-surface`", "2px `--color-school-blue`", "`opacity: 0`"], "평면 instant");
+  expectCell(stateRows["평면"]?.ready, ["투명", "`::before`", "2px `--color-school-blue`"], "평면 ready");
+  expectCell(stateRows["음각양각"]?.instant, ["`--shadow-recessed`", "투명 경계", "`opacity: 0`"], "음각양각 instant");
+  expectCell(stateRows["음각양각"]?.ready, ["`::before`", "투명 경계", "`--shadow-recessed`", "겹치지 않는다"], "음각양각 ready");
+
+  // 색 표: 라벨의 토큰과 라이트·다크 값이 CSS 토큰을 푼 값과 같다.
+  const { value } = modeCascade();
+  const name = (reference) => reference.match(/^var\((--[\w-]+)\)$/)?.[1];
+  const selectedInk = name(value(['.mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"]'], "color"));
+  const idleInk = name(value([".mode-button"], "color"));
+  const groupBack = name(value([".mode-group"], "background"));
+  const fill = name(value([".mode-group[data-indicator]::before"], "background"));
+  const colorRows = [...section.matchAll(/^\| ([^|\n]+) \| ([^|\n]+) \| ([^|\n]+) \|([^|\n]*)\|$/gm)]
+    .filter(([, label]) => /`--color-[\w-]+`/.test(label));
+  const palette = Object.fromEntries(palettes());
+  const seen = new Set();
+  for (const [, label, light, dark] of colorRows) {
+    const tokens = [...label.matchAll(/`(--color-[\w-]+)`/g)].map(([, token]) => token);
+    const lights = [...light.matchAll(/`([^`]+)`/g)].map(([, v]) => v.toUpperCase());
+    const darks = [...dark.matchAll(/`([^`]+)`/g)].map(([, v]) => v.toUpperCase());
+    assert.equal(lights.length, tokens.length, label);
+    assert.equal(darks.length, tokens.length, label);
+    tokens.forEach((token, i) => {
+      seen.add(token);
+      assert.equal(lights[i], palette.light(`var(${token})`), `${token} 라이트`);
+      assert.equal(darks[i], palette.dark(`var(${token})`), `${token} 다크`);
+      assert.equal(darks[i], palette.system(`var(${token})`), `${token} 시스템 다크`);
+    });
+  }
+  assert.deepEqual([...seen].sort(), [groupBack, fill, selectedInk, idleInk].filter((t, i, a) => a.indexOf(t) === i).sort());
+  const row = (pattern) => colorRows.find(([, label]) => pattern.test(label))?.[1] ?? "";
+  assert.ok(row(/^고른 버튼 글자/).includes(`\`${selectedInk}\``), "고른 글자 행");
+  assert.ok(row(/^고르지 않은 버튼 글자/).includes(`\`${idleInk}\``), "고르지 않은 글자 행");
+  for (const mode of ["light", "dark"]) {
+    const resolve = palette[mode];
+    for (const face of [groupBack, fill]) {
+      for (const ink of [selectedInk, idleInk]) assertContrast(resolve(`var(${ink})`), resolve(`var(${face})`), 4.5, `${mode} ${ink} on ${face}`);
+      assertContrast(resolve(`var(${selectedInk})`), resolve(`var(${face})`), 3, `${mode} 평면 경계 on ${face}`);
+    }
   }
 });
 
