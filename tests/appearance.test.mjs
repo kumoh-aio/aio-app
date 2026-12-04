@@ -527,6 +527,66 @@ function palettes() {
   });
 }
 
+test("날짜 칸 규칙에 색 전환이 없다", () => {
+  const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/\.calendar-day(?![\w-])/.test(selector)) continue;
+    for (const [, value] of body.matchAll(/\btransition(?:-property)?\s*:\s*([^;}]+)/gi)) {
+      const properties = value.trim().replace(/\s*!important$/i, "");
+      if (properties === "none") continue;
+      // 속성을 생략한 단축 선언은 all로 적용된다.
+      const items = properties.replace(/\([^()]*\)/g, "()").split(",");
+      for (const item of items) {
+        const property = item.trim().split(/\s+/).find((word) =>
+          /^[a-z][\w-]*$/i.test(word) &&
+          !/^(?:ease(?:-in|-out|-in-out)?|linear|step-start|step-end|normal|allow-discrete)$/i.test(word));
+        assert.ok(property && !/^(?:all|background(?:-[\w-]+)?|[\w-]*color|initial|inherit|unset|revert(?:-layer)?)$/i.test(property),
+          `${selector.trim()} { transition: ${value.trim()} }`);
+      }
+    }
+  }
+});
+
+test("두 입체 모드의 라이트·다크에서 주말 날짜 글자 대비가 4.5:1 이상이다", () => {
+  const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const value = (selector, property) => {
+    const rule = rules.find(([, name]) => name.trim() === selector);
+    assert.ok(rule, selector);
+    const declarations = [...rule[2].matchAll(new RegExp(`(?<=^|;)\\s*(?:${property})\\s*:\\s*([^;]+)`, "g"))];
+    return declarations.at(-1)?.[1].trim();
+  };
+  const date = ".calendar-day";
+  const weekend = date + ".is-weekend";
+  const selected = date + ".is-selected";
+  const number = " > :first-child:not(.calendar-dots, .calendar-more)";
+  const effect = 'html[data-theme="neumorphic"]';
+  const backgroundOf = (selector) => value(selector, "background(?:-color)?");
+  const board = backgroundOf(".calendar-month");
+  const normal = value(date, "color");
+  const outside = value(date + ".is-outside", "color");
+  const todayNumber = date + ".is-today" + number;
+  const today = value(todayNumber, "color");
+  for (const [mode, resolve] of palettes().filter(([mode]) => mode !== "system")) {
+    for (const [theme, background, selectedInk, boardFace] of [
+      ["basic", backgroundOf(weekend), value(selected, "color") ?? normal, board],
+      ["neumorphic", backgroundOf(effect + " " + weekend),
+        value(effect + " " + selected + number, "color"),
+        backgroundOf(effect + " .calendar-month") ?? value(effect, "--surface-card") ?? board],
+    ]) {
+      for (const [state, ink, fill] of [
+        ["normal", normal, background],
+        ["outside", outside, backgroundOf(date + ".is-outside") ?? background],
+        ["today", today, backgroundOf(todayNumber) ?? background],
+        ["selected", selectedInk, backgroundOf(selected) ?? background],
+      ]) {
+        const face = fill === "transparent" ? boardFace : fill;
+        assertContrast(resolve(ink), resolve(face), 4.5, `${mode} ${theme} weekend ${state}`);
+      }
+    }
+  }
+});
+
 test("빠른 실행 링: goo 필터는 아이오 화면 밖 크기 0 장식 SVG에 정해진 값으로 있다", () => {
   const html = read("index.html");
   const svgs = [...html.matchAll(/<svg\b([^>]*)>([\s\S]*?)<\/svg>/g)];

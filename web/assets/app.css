@@ -1319,7 +1319,6 @@ html[data-theme="neumorphic"] .grad-bar {
   color: var(--color-text);
   cursor: pointer;
   --focus-offset: -4px;
-  transition: background-color var(--transition);
 }
 
 .calendar-day + .calendar-day,
