@@ -1527,6 +1527,10 @@ function matchComplex(chain, index, parts, at = parts.length - 1, sibling = fals
 }
 
 function modeModel(css = indicatorCss().css) {
+  // 이 모형이 풀지 않는 표기는 건너뛰지 않고 실패한다. 이스케이프(\)는 같은 이름을 다른 글자로 쓰게 하고,
+  // @import는 모형 밖 파일을, @layer는 다른 우선순위 층을 들여온다. app.css는 지금 셋 다 쓰지 않는다.
+  assert.doesNotMatch(css, /\\/, "CSS 이스케이프는 쓰지 않는다");
+  assert.doesNotMatch(css, /@(?:import|layer)\b/i, "@import·@layer는 쓰지 않는다");
   const page = read("index.html").replace(/\r\n/g, "\n");
   const home = read("assets/home.mjs").replace(/\r\n/g, "\n");
   const chat = read("assets/chat-view.mjs").replace(/\r\n/g, "\n");
@@ -1818,13 +1822,17 @@ function modeModel(css = indicatorCss().css) {
   const hideProps = new Set(["opacity", "visibility", "display", "content-visibility", "clip", "clip-path", "filter", "backdrop-filter",
     "transform", "translate", "rotate", "scale", "zoom", "mask", "mask-image", "-webkit-mask", "-webkit-mask-image"]);
   // CSS 키워드는 대소문자를 가리지 않으므로 소문자로 바꿔 본다(display: NONE도 숨김이다).
+  // var()는 대체값까지 따라가야 해서 숨김 계열 속성에는 쓰지 않는다. 애니메이션은 키프레임으로 무엇이든 숨길 수 있어 none만 허용한다.
   const visibleValue = (prop, raw) => {
     const value = raw.trim().toLowerCase();
+    if (/var\(|env\(|attr\(/.test(value)) return false;
     if (prop === "opacity") return value === "1";
     if (prop === "visibility") return value === "visible";
     if (prop === "display") return !/^(?:none|contents)$/.test(value);
+    if (prop === "animation" || prop === "animation-name") return value === "none";
     return false;
   };
+  // 조건(@media 등)이나 맞는지 알 수 없는 선택자라도 숨기는 값이면 실패한다. 보이는 값은 어느 경우든 해가 없다.
   const assertVisibleChain = (state) => {
     for (const variant of variants) for (const pressed of [true, false]) {
       const chain = chainFor({ ...variant, theme: state.theme, indicator: state.indicator, pressed });
@@ -1833,9 +1841,8 @@ function modeModel(css = indicatorCss().css) {
           const { match } = matchRule(rule, chain, index, null);
           if (match === NO_MATCH) continue;
           for (const [prop, raw] of rule.declarations) {
-            if (!hideProps.has(prop)) continue;
+            if (!hideProps.has(prop) && !prop.startsWith("animation")) continue;
             const label = `${element.tag} ← ${rule.selectorText} { ${prop}: ${raw} }`;
-            assert.ok(match === MATCH && !rule.atRules.length, `조건을 알 수 없는 규칙이 숨김 계열 속성을 쓴다: ${label}`);
             assert.ok(visibleValue(prop, raw.replace(/\s*!\s*important\s*$/i, "")), `답변 모드가 보이지 않게 된다: ${label}`);
           }
         }
@@ -1898,6 +1905,11 @@ function assertModeStates(css) {
     assert.equal(value(state, "group", "isolation"), "isolate", "isolation이 풀리면 표식이 그룹 바탕 뒤로 숨는다");
     assert.equal(value(state, "before", "z-index"), "-1");
     assert.equal(value(state, "before", "pointer-events"), "none");
+    // 버튼은 위치를 주지 않은 채 그룹 안 기본 층에 남아 표식(-1) 위에 글자를 그린다.
+    for (const pressed of [true, false]) {
+      assert.equal(value({ ...state, pressed }, "button", "position"), undefined, "버튼 위치를 바꾸면 쌓임 순서가 달라진다");
+      assert.equal(value({ ...state, pressed }, "button", "z-index"), undefined, "버튼 z-index가 표식 아래로 내려가면 글자가 덮인다");
+    }
   }
   // 고른 글자는 두 모드·네 상태 모두 강조색, 고르지 않은 글자는 보조색이다. 모드별 색 규칙은 없다.
   for (const state of all) {
@@ -1973,6 +1985,11 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
       '\n:root[data-color-mode="system"] {\n  --shadow-recessed: none;\n}\n\n@media (prefers-color-scheme: dark) {'),
     "중첩 규칙": `${css}\nhtml {\n  & .mode-group[data-indicator="ready"]::before {\n    border-left: 0;\n  }\n}\n`,
     "대문자 키워드로 숨김": `${css}\n.ask-actions {\n  display: NONE;\n}\n`,
+    "이스케이프한 토큰 이름": `${css}\nhtml {\n  --shadow\\-recessed: none !important;\n}\n`,
+    "이스케이프한 클래스": `${css}\n.mode\\-group[data-indicator="ready"]::before {\n  border-style: none;\n}\n`,
+    "var() 대체값으로 조상 숨김": `${css}\n.ask-actions {\n  display: var(--review-missing-display, none);\n}\n`,
+    "조상을 숨기는 애니메이션": `${css}\n.ask-actions {\n  animation: review-hide 1s both;\n}\n@keyframes review-hide {\n  from, to {\n    opacity: 0;\n  }\n}\n`,
+    "표식 아래로 내린 버튼": `${css}\n.mode-button {\n  position: relative;\n  z-index: -2;\n}\n`,
     "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
   assertModeStates(css);
