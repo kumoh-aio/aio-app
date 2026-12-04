@@ -1279,8 +1279,10 @@ function modeCascade() {
   const rules = [];
   for (const [, selectorText, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const raw = selectorText.trim().replace(/\s+/g, " ");
-    const declarations = Object.fromEntries([...body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)]
-      .map(([, prop, value]) => [prop, value.trim().replace(/\s+/g, " ")]));
+    // 마지막 선언은 세미콜론 없이 끝나도 적용되므로 본문 끝도 선언의 끝으로 본다.
+    // 같은 속성을 두 번 적을 수 있어 객체가 아니라 적힌 순서의 목록으로 둔다.
+    const declarations = [...body.matchAll(/([\w-]+)\s*:\s*([^;]*[^;\s])\s*(?:;|$)/g)]
+      .map(([, prop, value]) => [prop, value.replace(/\s+/g, " ")]);
     for (const selector of expand(raw)) rules.push({ selector, declarations, order: rules.length });
   }
   const specificity = (selector) => {
@@ -1300,11 +1302,13 @@ function modeCascade() {
     return { "border-width": width ?? "medium", "border-style": style ?? "none", "border-color": color ?? "currentcolor" }[prop];
   };
   // 같은 규칙 안에서는 나중 선언이 이기므로 단축 속성과 개별 속성을 적힌 순서대로 훑는다.
+  // background 단축 값은 채움색 하나만 쓰므로 그대로 background-color로 읽고, 다른 값이 섞이면 원문을 돌려 비교가 실패하게 둔다.
   const readProp = (declarations, prop) => {
     let found;
-    for (const [name, raw] of Object.entries(declarations)) {
+    for (const [name, raw] of declarations) {
       if (name === prop) found = raw;
       else if (name === "border" && prop.startsWith("border-")) found = borderPart(raw, prop) ?? found;
+      else if (name === "background" && prop === "background-color") found = raw;
     }
     return found;
   };
@@ -1341,20 +1345,21 @@ test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시�
     if (/\.mode-button|\.mode-group[^\s]*::before/.test(selector)) assert.ok(known.has(selector), `상태 표에 없는 규칙: ${selector}`);
   }
   const dirOnly = rules.filter(({ selector }) => /data-indicator-dir/.test(selector) && /mode-group/.test(selector));
-  for (const { declarations } of dirOnly) assert.deepEqual(Object.keys(declarations), ["transition"], "방향 규칙은 전환만 바꾼다");
+  for (const { declarations } of dirOnly) assert.deepEqual(declarations.map(([prop]) => prop), ["transition"], "방향 규칙은 전환만 바꾼다");
 
   // 평면 instant: 버튼이 면색 채움과 2px 강조색 경계를 그리고 표식은 숨는다.
-  assert.equal(value(buttons.flatInstant, "background"), "var(--color-surface)");
+  assert.equal(value(buttons.flatInstant, "background-color"), "var(--color-surface)");
   assert.equal(value(buttons.flatInstant, "border-width"), "2px");
   assert.equal(value(buttons.flatInstant, "border-style"), "solid");
   assert.equal(value(buttons.flatInstant, "border-color"), "var(--color-school-blue)");
   assert.equal(value(buttons.flatInstant, "box-shadow"), undefined);
   assert.equal(value(marks.flatInstant, "opacity"), "0");
   // 평면 ready: 버튼 채움·경계는 투명하고 표식이 면색 채움과 2px 강조색 경계를 맡는다.
-  assert.equal(value(buttons.flatReady, "background"), "transparent");
+  // background 단축 속성 뒤에 background-color를 덧붙여도 같은 칸으로 읽어, 버튼에 면색이 남으면 실패한다.
+  assert.equal(value(buttons.flatReady, "background-color"), "transparent");
   assert.equal(value(buttons.flatReady, "border-color"), "transparent");
   assert.equal(value(marks.flatReady, "opacity"), "1");
-  assert.equal(value(marks.flatReady, "background"), "var(--color-surface)");
+  assert.equal(value(marks.flatReady, "background-color"), "var(--color-surface)");
   assert.equal(value(marks.flatReady, "border-width"), "2px");
   assert.equal(value(marks.flatReady, "border-style"), "solid", "경계 모양을 없애면 폭·색이 남아도 표식 경계가 사라진다");
   assert.equal(value(marks.flatReady, "border-color"), "var(--color-school-blue)");
@@ -1368,6 +1373,7 @@ test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시�
   assert.equal(value(marks.neuReady, "border-color"), "transparent");
   assert.equal(value(marks.neuReady, "box-shadow"), "var(--shadow-recessed)");
   assert.equal(value(buttons.neuReady, "box-shadow"), undefined);
+  assert.equal(value(buttons.neuReady, "background-color"), "transparent");
   assert.equal(value(buttons.neuReady, "border-color"), "transparent");
 
   // 고른 글자는 두 모드·두 상태 모두 강조색이다. 모드별 색 규칙은 없다.
@@ -1408,8 +1414,8 @@ test("선택 표시: 설계 문서의 상태 표와 색 표는 CSS와 같고 지
   const name = (reference) => reference.match(/^var\((--[\w-]+)\)$/)?.[1];
   const selectedInk = name(value(['.mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"]'], "color"));
   const idleInk = name(value([".mode-button"], "color"));
-  const groupBack = name(value([".mode-group"], "background"));
-  const fill = name(value([".mode-group[data-indicator]::before"], "background"));
+  const groupBack = name(value([".mode-group"], "background-color"));
+  const fill = name(value([".mode-group[data-indicator]::before"], "background-color"));
   const colorRows = [...section.matchAll(/^\| ([^|\n]+) \| ([^|\n]+) \| ([^|\n]+) \|([^|\n]*)\|$/gm)]
     .filter(([, label]) => /`--color-[\w-]+`/.test(label));
   const palette = Object.fromEntries(palettes());
