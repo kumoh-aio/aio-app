@@ -1551,7 +1551,7 @@ html[data-theme="neumorphic"] .tab[aria-current="page"] {
 html[data-theme="neumorphic"] :is(
   .chip, .chat-plus, [data-demo-form] button,
   .calendar-nav button, .calendar-viewswitch button,
-  .turn-action, .version-step, .release-update button
+  .turn-action:where(:enabled), .version-step:where(:enabled), .release-update button
 ) {
   border-color: transparent;
   box-shadow: var(--shadow-raised);
@@ -1600,7 +1600,7 @@ html[data-theme="neumorphic"] :is(
   .button-secondary, .chat-send, .appearance-option, .tab,
   .chip, .chat-plus, [data-demo-form] button,
   .calendar-nav button, .calendar-viewswitch button,
-  .turn-action, .version-step, .release-update button
+  .turn-action:where(:enabled), .version-step:where(:enabled), .release-update button
 ):active {
   box-shadow: var(--shadow-recessed);
 }

@@ -1516,3 +1516,20 @@ test("app.css: 채팅 규칙은 포커스 규칙 앞에 있고 터치 영역은 
   const reduced = css.indexOf("@media (prefers-reduced-motion: reduce)");
   assert.match(css.slice(reduced, reduced + 200), /animation: none !important/);
 });
+
+test("app.css: 활성 편집·버전 버튼에만 음각양각 그림자를 적용한다", () => {
+  const css = read("../web/assets/app.css");
+  const rules = [...css.matchAll(/html\[data-theme="neumorphic"\]\s+:is\(([^{}]*)\)(:active)?\s*\{([^{}]*)\}/g)]
+    .filter(([, selectors]) => selectors.split(",").some((selector) => selector.trim() === ".chat-plus"));
+
+  assert.deepEqual(rules.map(([, , state]) => state ?? ""), ["", ":active"]);
+  for (const [, selectors, state, body] of rules) {
+    const list = selectors.split(",").map((selector) => selector.trim());
+    for (const button of [".turn-action", ".version-step"]) {
+      assert.deepEqual(list.filter((selector) => selector.startsWith(button)), [`${button}:where(:enabled)`]);
+    }
+    assert.doesNotMatch(selectors.replaceAll(":where(:enabled)", ""), /:enabled/);
+    const shadow = state ? "recessed" : "raised";
+    assert.ok(body.includes(`box-shadow: var(--shadow-${shadow});`));
+  }
+});

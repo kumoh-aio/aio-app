@@ -750,12 +750,12 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.match(bubble, /box-shadow:\s*var\(--shadow-card\)/);
   assert.match(bubble, /color:\s*var\(--color-text\)/);
   assert.doesNotMatch(bubble, /#[\da-f]{3,8}\b|--color-navy/i, "남색 통짜 말풍선을 쓰지 않는다");
-  const raised = css.match(/html\[data-theme="neumorphic"\] :is\(([^)]*)\)\s*\{\s*border-color:\s*transparent;\s*box-shadow:\s*var\(--shadow-raised\);/)?.[1] ?? "";
+  const raised = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\)\s*\{\s*border-color:\s*transparent;\s*box-shadow:\s*var\(--shadow-raised\);/)?.[1] ?? "";
   const raisedList = raised.split(",").map((part) => part.trim());
   for (const selector of [".chip", ".chat-plus", "[data-demo-form] button", ".calendar-nav button", ".calendar-viewswitch button"]) {
     assert.ok(raisedList.includes(selector), `${selector} 볼록`);
   }
-  const pressed = css.match(/html\[data-theme="neumorphic"\] :is\(([^)]*)\):active\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/)?.[1] ?? "";
+  const pressed = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\):active\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/)?.[1] ?? "";
   const pressedList = pressed.split(",").map((part) => part.trim());
   for (const selector of [...raisedList, ".tile", ".tab", ".chat-send"]) {
     assert.ok(pressedList.includes(selector), `${selector} 누르는 동안 오목`);
