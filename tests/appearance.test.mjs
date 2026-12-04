@@ -2160,7 +2160,9 @@ test("선택 표시: 설계 문서의 상태 표와 색 표는 CSS와 같고 지
   const section = design.slice(at, next === -1 ? undefined : next);
   assert.ok(at >= 0, "설계 절");
 
-  for (const gone of ["mode-deep", ":has(", "노랑", "깊이 생각 글자", "첫 선택 때", "경계 --color-text,"]) {
+  // 음각양각은 경계를 투명하게 바꾸므로 '그림자만 바꾼다'는 설명은 틀리다. 경계 3:1은 평면에만 적용한다고 적는다.
+  assert.match(section, /글자 대비 4\.5:1은 두 효과 모두에 적용하고, 강조색 경계 대비 3:1은 경계가 보이는 평면에만 적용한다/, "효과별 대비 기준");
+  for (const gone of ["mode-deep", ":has(", "노랑", "깊이 생각 글자", "첫 선택 때", "경계 --color-text,", "그림자만 바꾸고"]) {
     assert.ok(!section.includes(gone), `지운 설명: ${gone}`);
   }
   assert.doesNotMatch(section, /^\|[^|\n]*`--color-text`[^|\n]*\|/m, "깊이 생각 --color-text 행");
