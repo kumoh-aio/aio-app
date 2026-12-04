@@ -758,6 +758,8 @@ a {
 /* 빠른 실행 + 버튼. 입력 줄 안 다른 버튼과 같은 44px 정사각이다. */
 .chat-plus {
   flex: 0 0 auto;
+  display: grid;
+  place-items: center;
   min-width: var(--touch);
   min-height: var(--touch);
   padding: 0;
@@ -766,8 +768,6 @@ a {
   border-radius: 50%;
   color: var(--color-school-blue);
   font: inherit;
-  font-size: 22px;
-  line-height: 1;
   cursor: pointer;
 }
 
@@ -1677,9 +1677,11 @@ html[data-theme="neumorphic"] :is(
 
 .chat-pen {
   flex: 0 0 auto;
+  display: grid;
+  place-items: center;
   min-width: var(--touch);
   min-height: var(--touch);
-  padding: 0 10px;
+  padding: 0;
   background: var(--surface-input);
   border: var(--border-control);
   border-radius: var(--radius-control);

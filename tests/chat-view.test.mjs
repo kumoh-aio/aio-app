@@ -27,8 +27,9 @@ class FakeStyle extends Map {
 }
 
 class FakeElement {
-  constructor(doc, tag) {
+  constructor(doc, tag, namespaceURI = "http://www.w3.org/1999/xhtml") {
     this.ownerDocument = doc;
+    this.namespaceURI = namespaceURI;
     this.tagName = tag.toUpperCase();
     this.children = [];
     this.attributes = new Map();
@@ -150,7 +151,7 @@ function fakeDocument() {
     },
   };
   doc.createElement = (tag) => new FakeElement(doc, tag);
-  doc.createElementNS = (_namespace, tag) => new FakeElement(doc, tag);
+  doc.createElementNS = (namespace, tag) => new FakeElement(doc, tag, namespace);
   return doc;
 }
 
@@ -1415,6 +1416,35 @@ function quickActionsFixture() {
   ];
 }
 
+test("빠른 실행과 손글씨 입력 버튼은 글자 없이 24px SVG 선 아이콘을 표시한다", () => {
+  const { root, q } = mount({ handwriting: fakePad(), quickActions: quickActionsFixture() });
+  const svgNamespace = "http://www.w3.org/2000/svg";
+  for (const [button, label] of [
+    [root.find((n) => n.hasAttribute("data-chat-quick-actions")), "빠른 실행"],
+    [q.pen(), "손글씨로 입력"],
+  ]) {
+    assert.equal(button.getAttribute("aria-label"), label);
+    assert.equal(button.textContent, "", label);
+    assert.equal(button.children.length, 1, label);
+    const [icon] = button.children;
+    assert.equal(icon.tagName, "SVG", label);
+    assert.equal(icon.namespaceURI, svgNamespace, label);
+    for (const [attribute, value] of Object.entries({
+      width: "24",
+      height: "24",
+      viewBox: "0 0 24 24",
+      stroke: "currentColor",
+      fill: "none",
+      "aria-hidden": "true",
+      focusable: "false",
+    })) {
+      assert.equal(icon.getAttribute(attribute), value, `${label} ${attribute}`);
+    }
+    assert.ok(icon.children.length > 0, label);
+    assert.ok(icon.children.every((shape) => shape.namespaceURI === svgNamespace), label);
+  }
+});
+
 test("빠른 실행은 옵션이 있을 때 메뉴 버튼을 그리고 패드가 없으면 손글씨를 뺀다", () => {
   const plain = mount();
   assert.equal(plain.root.find((n) => n.hasAttribute("data-chat-quick-actions")), null);
@@ -1486,7 +1516,7 @@ test("앱 액션은 기존 탭과 BISKIT 추천 제목을 연결한다", () => {
 test("chat-view.mjs는 innerHTML류와 외부 주소를 쓰지 않고 이름 규칙을 지킨다", () => {
   const source = read("../web/assets/chat-view.mjs");
   assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
-  assert.doesNotMatch(source, /https?:\/\//);
+  assert.doesNotMatch(source.replace('"http://www.w3.org/2000/svg"', ""), /https?:\/\//);
   assert.doesNotMatch(source, /테크모|금오AI/);
   for (const [, spec] of source.matchAll(/\bfrom\s+["']([^"']+)["']/g)) {
     assert.match(spec, /^\.\/[\w-]+\.m?js$/, spec);
@@ -1512,13 +1542,21 @@ test("app.js는 takePendingAsk 없이 showView에서 chat.ask를 부르고 chat-
 
 test("app.css: 채팅 규칙은 포커스 규칙 앞에 있고 터치 영역은 44px 변수", () => {
   const css = read("../web/assets/app.css");
+  assert.match(css, /--touch:\s*44px\s*;/);
   const focusAt = css.lastIndexOf(":focus-visible");
-  for (const selector of [".chat-select", ".thinking-summary", ".chip", ".citation-link", ".version-step", ".chat-edit-input"]) {
+  for (const selector of [".chat-select", ".thinking-summary", ".chip", ".citation-link", ".version-step", ".chat-edit-input", ".chat-plus", ".chat-pen"]) {
     const at = css.indexOf(`${selector} {`);
     assert.ok(at > 0 && at < focusAt, selector);
     const body = css.slice(at, css.indexOf("}", at));
     assert.match(body, /min-height:\s*var\(--touch\)/, selector);
   }
+  for (const selector of [".chat-plus", ".chat-pen"]) {
+    const at = css.indexOf(`${selector} {`);
+    const body = css.slice(at, css.indexOf("}", at));
+    assert.match(body, /min-width:\s*var\(--touch\)/, selector);
+    assert.match(body, /padding:\s*0\s*;/, selector);
+  }
+  assert.doesNotMatch(css, /\.chat-pen-icon\b/);
   // 수정·버전 넘기기 버튼은 44px 정사각 이상이고 컨트롤 경계선 토큰을 쓴다
   const stepAt = css.search(/\.turn-action,\s*\.version-step \{/);
   assert.ok(stepAt > 0 && stepAt < focusAt);
