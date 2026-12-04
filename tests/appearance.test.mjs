@@ -1341,8 +1341,19 @@ test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시�
   const known = new Set([...Object.values(buttons), ...Object.values(marks)].flat().concat(
     '.mode-group[data-indicator="ready"][data-indicator-dir="forward"]::before',
     '.mode-group[data-indicator="ready"][data-indicator-dir="back"]::before'));
-  for (const { selector } of rules) {
-    if (/\.mode-button|\.mode-group[^\s]*::before/.test(selector)) assert.ok(known.has(selector), `상태 표에 없는 규칙: ${selector}`);
+  // 아래 판정은 border·background 단축 속성과 그 개별 속성만 풀어 읽는다. 논리 경계(border-block-*, border-inline-*),
+  // 한 면 경계(border-left 등), background-image, outline, visibility처럼 같은 모양을 다른 이름으로 바꾸는 속성은
+  // 판정을 비켜 가므로, 답변 모드 버튼·표식 규칙에는 아래 목록의 속성만 허용한다. 새 속성이 필요하면 판정도 함께 늘린다.
+  const allowed = new Set([
+    "content", "position", "top", "bottom", "left", "right", "z-index", "pointer-events",
+    "min-height", "min-width", "padding", "cursor", "font-weight", "color", "text-shadow",
+    "background", "background-color", "border", "border-width", "border-style", "border-color", "border-radius",
+    "box-shadow", "opacity", "transition",
+  ]);
+  for (const { selector, declarations } of rules) {
+    if (!/\.mode-button|\.mode-group[^\s]*::before/.test(selector)) continue;
+    assert.ok(known.has(selector), `상태 표에 없는 규칙: ${selector}`);
+    for (const [prop] of declarations) assert.ok(allowed.has(prop), `판정이 읽지 않는 속성: ${selector} { ${prop} }`);
   }
   const dirOnly = rules.filter(({ selector }) => /data-indicator-dir/.test(selector) && /mode-group/.test(selector));
   for (const { declarations } of dirOnly) assert.deepEqual(declarations.map(([prop]) => prop), ["transition"], "방향 규칙은 전환만 바꾼다");
