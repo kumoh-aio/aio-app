@@ -164,6 +164,27 @@ export function normalizeState(state) {
   };
 }
 
+function createComposerIcon(doc, outline) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = doc.createElementNS(namespace, "svg");
+  for (const [name, value] of Object.entries({
+    viewBox: "0 0 24 24",
+    width: "24",
+    height: "24",
+    stroke: "currentColor",
+    fill: "none",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    focusable: "false",
+  })) svg.setAttribute(name, value);
+  const path = doc.createElementNS(namespace, "path");
+  path.setAttribute("d", outline);
+  svg.append(path);
+  return svg;
+}
+
 function el(doc, tag, { className, text, attrs } = {}) {
   const node = doc.createElement(tag);
   if (className) node.className = className;
@@ -303,10 +324,10 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
     ring = createQuickActions({ doc, actions });
     quickButton = el(doc, "button", {
       className: "chat-plus",
-      text: "+",
       attrs: { type: "button", "data-chat-quick-actions": "", "aria-haspopup": "menu",
         "aria-expanded": "false", "aria-controls": ring.element.id },
     });
+    quickButton.append(createComposerIcon(doc, "M12 6v12M6 12h12"));
     updateQuickActionsName();
     quickButton.addEventListener("click", () => ring.toggle(quickButton, { lang }));
     quickButton.addEventListener("keydown", (event) => {
@@ -338,7 +359,7 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
       className: "chat-pen",
       attrs: { type: "button", "aria-label": TEXT.pen, "aria-haspopup": "dialog", "data-chat-pen": "" },
     });
-    button.append(el(doc, "span", { className: "chat-pen-icon", text: "✎", attrs: { "aria-hidden": "true" } }));
+    button.append(createComposerIcon(doc, "M5 15.5 16 4.5 19.5 8 8.5 19 4 20Z M14 6.5 17.5 10"));
     button.addEventListener("click", () => openHandwriting(button));
     return button;
   }
