@@ -1166,6 +1166,64 @@ test("다시 답하기는 같은 질문으로 새 버전을 쌓고 이전 답으
   assert.equal(history.stored.turns[0].selectedVersion, 0);
 });
 
+for (const ending of ["완료", "중단"]) {
+  test(`다른 답을 기다리는 동안 다시 묻기와 다시 답하기를 막고 ${ending} 뒤 다시 실행한다`, async () => {
+    const gate = deferred();
+    const queue = [
+      doneState({ answer: "가상 첫 답" }),
+      { status: "failed", error: "가상 오류" },
+      gate.promise,
+      doneState({ answer: "가상 재전송 답" }),
+      doneState({ answer: "가상 새 버전" }),
+    ];
+    const { send, calls } = fakeSend(() => queue.shift());
+    const history = fakeHistory();
+    const { chat, q, part } = mount({ send, history });
+    await chat.ask({ question: "가상 첫 질문" });
+    await chat.ask({ question: "가상 둘째 질문" });
+    const [first, second] = q.items();
+    const regenerate = part(first, "data-regenerate");
+    const retry = part(second, "data-retry");
+
+    const pending = chat.ask({ question: "가상 셋째 질문" });
+    for (const button of [regenerate, retry]) {
+      assert.equal(button.hidden, false);
+      assert.equal(button.disabled, true);
+      assert.equal(button.getAttribute("aria-disabled"), "true");
+      button.dispatch("click");
+    }
+    assert.equal(calls.length, 3);
+
+    const assertUnlocked = () => {
+      for (const button of [regenerate, retry]) {
+        assert.equal(button.disabled, false);
+        assert.equal(button.hasAttribute("aria-disabled"), false);
+      }
+    };
+    if (ending === "중단") {
+      q.submit().dispatch("click");
+      assert.equal(calls[2].signal.aborted, true);
+      assert.equal(chat.busy, false);
+      assertUnlocked();
+    }
+    gate.resolve(doneState({ answer: "가상 셋째 답" }));
+    await pending;
+    assertUnlocked();
+
+    retry.dispatch("click");
+    await tick();
+    assert.equal(calls[3].message, calls[1].message);
+    assert.equal(q.items().includes(second), false);
+    assert.equal(part(q.items().at(-1), "data-answer-body").textContent, "가상 재전송 답");
+
+    regenerate.dispatch("click");
+    await tick();
+    assert.equal(calls[4].message, calls[0].message);
+    assert.equal(controls(q.userItems()[0], part).label.textContent, "2/2");
+    assert.deepEqual(history.stored.turns[0].versions.map(({ answer }) => answer), ["가상 첫 답", "가상 새 버전"]);
+  });
+}
+
 test("답을 받는 동안(스트리밍·대체 응답) 수정·다시 답하기·버전 이동을 막는다", async () => {
   const initial = { sessionId: "virtual-session", turns: [
     { selectedVersion: 1, versions: [version("가상 옛 질문", "가상 옛 답"), version("가상 고친 질문", "가상 고친 답")] },

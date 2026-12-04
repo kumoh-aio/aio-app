@@ -1131,6 +1131,27 @@ test("아이오 추천 질문 칩은 비활성 그림자 없이 대비와 터치
   }
 });
 
+test("아이오의 비활성 다시 묻기·다시 답하기는 보조 글자색과 효과별 경계를 쓴다", () => {
+  const { css, rule } = indicatorCss();
+  const disabled = rule(".answer-actions .button-secondary:disabled");
+  assert.match(disabled, /color:\s*var\(--color-text-muted\);/);
+  assert.match(disabled, /border:\s*var\(--border-control\);/);
+  assert.match(disabled, /box-shadow:\s*none;/);
+  assert.match(disabled, /cursor:\s*not-allowed;/);
+  assert.match(css, /--touch:\s*44px;/);
+  assert.match(css, /--border-control:\s*1px solid var\(--color-control-border\);/);
+  assert.match(rule('html[data-theme="neumorphic"]'), /--border-control:\s*0;/);
+
+  const button = rule(".button-secondary");
+  const background = button.match(/\bbackground:\s*([^;]+);/)?.[1];
+  const ink = disabled.match(/^\s*color:\s*([^;]+);/m)?.[1];
+  for (const [mode, resolve] of palettes()) {
+    assertContrast(resolve(ink), resolve(background), 4.5, `${mode} disabled answer action text`);
+    assertContrast(resolve("var(--color-control-border)"), resolve(background), 3, `${mode} flat answer action border`);
+    assertContrast(resolve("var(--color-control-border)"), resolve("var(--surface-card)"), 3, `${mode} flat answer action border on card`);
+  }
+});
+
 test("졸업 시연 버튼은 비활성 그림자 없이 대비와 터치 크기를 지킨다", () => {
   const { css, rule } = indicatorCss();
   const controls = rule("[data-demo-form] :is(select, button),\n.calendar-controls select");
@@ -2579,6 +2600,8 @@ test("설계 문서 화면 표는 평면·음각양각 열과 실제 바로가�
   const chat = rows["아이오 AI 채팅"];
   assert.match(chat.flat, /추천 질문 칩은 강조색 경계\(응답 중에는 보조 글자색과 컨트롤 경계, 그림자 없음\)/);
   assert.match(chat.raised, /추천 질문 칩은 활성일 때 볼록\(응답 중에는 보조 글자색과 투명 경계, 그림자 없음\)/);
+  assert.match(chat.flat, /다시 묻기·다시 답하기는 활성일 때 강조색 글자와 경계, 비활성일 때 보조 글자색과 컨트롤 경계, 그림자 없음/);
+  assert.match(chat.raised, /다시 묻기·다시 답하기는 활성일 때 강조색 글자와 볼록 그림자, 비활성일 때 보조 글자색, 외곽선과 그림자 없음/);
   assert.ok((chat.flat.match(/([^,]+)은 컨트롤 경계/)?.[1].trim().split("·") ?? []).includes("입력창"), "평면 채팅 입력창 컨트롤 경계");
   assert.deepEqual(chat.raised.match(/([^,]+)은 오목/)?.[1].trim().split("·"), ["입력 줄", "입력창"], "음각양각 채팅 오목");
   assert.match(read("assets/chat-view.mjs"), /className: "ask-input chat-input"/);
