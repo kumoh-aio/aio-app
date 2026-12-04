@@ -228,6 +228,11 @@ test("more view replaces the empty card with static Android Chrome and iOS Safar
   // 뷰 밖으로 옮기거나 주석·template으로 감싼 카드는 잡히지 않는다.
   const view = moreView(html);
   assert.ok(view, "more view exists and closes");
+  // 아래 검사는 정규식으로 태그를 읽는다. 그 전제(주석·template·작은따옴표 없음, 태그 안 큰따옴표 짝)를
+  // 실제 더보기 마크업에서 먼저 확인해, 전제를 벗어나는 마크업은 파서를 흉내 내지 않고 바로 실패시킨다.
+  const rawView = tagBlock(html, html.search(MORE_VIEW), "section");
+  assert.doesNotMatch(rawView, /<!--|<template\b|'/, "more view uses no comments, templates or single quotes");
+  for (const [tag] of rawView.matchAll(/<[^>]*>/g)) assert.equal(tag.split('"').length % 2, 1, `balanced quotes in ${tag}`);
   assert.doesNotMatch(view, /empty-state|들어갈 예정/);
   assert.match(view, /홈 화면에 아이오 설치하기/);
   // 설계 문서 더보기 행의 구분(카드 경계·볼록, 옵션 경계·오목)은 이 클래스 구성을 전제로 한다.
