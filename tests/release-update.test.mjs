@@ -240,7 +240,9 @@ test("styles the release dialog and its actions in the neumorphic theme", async 
   assert.match(theme, /--border-card:\s*0;/);
   assert.match(theme, /--shadow-card:\s*var\(--shadow-raised\);/);
   assert.match(css, /^html\[data-theme="neumorphic"\] :is\([^{]*\.release-update button\s*\)\s*\{[^}]*\bbox-shadow:\s*var\(--shadow-raised\);/m);
-  assert.match(css, /^html\[data-theme="neumorphic"\] :is\([^{]*\.release-update button\s*\):active\s*\{[^}]*\bbox-shadow:\s*var\(--shadow-recessed\);/m);
+  const pressed = css.match(/^html\[data-theme="neumorphic"\] :is\(([^{}]*)\):where\([^{}]*\):active\s*\{[^}]*\bbox-shadow:\s*var\(--shadow-recessed\);/m)?.[1] ?? "";
+  const releaseButtons = pressed.split(",").map((selector) => selector.trim()).filter((selector) => selector.startsWith(".release-update"));
+  assert.deepEqual(releaseButtons, [".release-update .release-update-later"]);
 
   const primary = css.match(/^\.release-update \.release-update-download\s*\{([^}]*)\}/m)?.[1] ?? "";
   assert.match(primary, /\bbackground:\s*var\(--color-school-blue\);/);

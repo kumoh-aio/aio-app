@@ -1607,7 +1607,7 @@ test("app.css: 채팅 규칙은 포커스 규칙 앞에 있고 터치 영역은 
 
 test("app.css: 활성 편집·버전 버튼에만 음각양각 그림자를 적용한다", () => {
   const css = read("../web/assets/app.css");
-  const rules = [...css.matchAll(/html\[data-theme="neumorphic"\]\s+:is\(([^{}]*)\)(:active)?\s*\{([^{}]*)\}/g)]
+  const rules = [...css.matchAll(/html\[data-theme="neumorphic"\]\s+:is\(([^{}]*?)\)(?::where\(:not\(\.chat-send\):not\(:disabled\):not\(\[aria-disabled="true"\]\)\))?(:active)?\s*\{([^{}]*)\}/g)]
     .filter(([, selectors]) => selectors.split(",").some((selector) => selector.trim() === ".chat-plus"));
 
   assert.deepEqual(rules.map(([, , state]) => state ?? ""), ["", ":active"]);

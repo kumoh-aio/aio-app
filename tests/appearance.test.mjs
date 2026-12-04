@@ -963,16 +963,10 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   for (const selector of [".chip", ".chat-plus", "[data-demo-form] button", ".calendar-nav button", ".calendar-viewswitch button"]) {
     assert.ok(raisedList.includes(selector), `${selector} 볼록`);
   }
-  const pressed = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\):active\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/)?.[1] ?? "";
-  const pressedList = pressed.split(",").map((part) => part.trim());
-  for (const selector of [...raisedList, ".tile", ".tab", ".chat-send"]) {
-    assert.ok(pressedList.includes(selector), `${selector} 누르는 동안 오목`);
-  }
   assert.match(css, /\.button-primary,\s*\.button-secondary\s*\{\s*min-height:\s*var\(--touch\);/);
   assert.match(rule(".button-secondary"), /border:\s*1px solid var\(--color-school-blue\);/);
   const secondary = rule('html[data-theme="neumorphic"] .button-secondary');
   assert.match(secondary, /border:\s*0;\s*box-shadow:\s*var\(--shadow-raised\);/);
-  assert.ok(pressedList.includes(".button-secondary"), "보조 버튼은 누르는 동안 오목");
 
   const recessed = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\)\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/)?.[1] ?? "";
   assert.match(recessed, /\.calendar-viewswitch button\[aria-pressed="true"\]/);
@@ -1039,7 +1033,7 @@ test("손글씨 패드의 평면 경계와 음각양각 상태는 공통 토큰�
   assert.equal(value(rule(".handwriting-canvas"), "box-shadow"), "var(--shadow-input)");
   const enabled = `${theme} :is(.chat-pen, .handwriting-pad button):enabled`;
   assert.equal(value(rule(enabled), "box-shadow"), "var(--shadow-raised)");
-  assert.equal(value(rule(`${enabled}:active`), "box-shadow"), "var(--shadow-recessed)");
+  assert.equal(value(rule(`${enabled}:where(:not([aria-disabled="true"])):active`), "box-shadow"), "var(--shadow-recessed)");
   const disabled = ".handwriting-pad button:disabled,\n.chat-pen:disabled";
   assert.equal(value(rule(disabled), "color"), "var(--color-text-muted)");
   assert.equal(value(rule(disabled), "box-shadow"), "none");
@@ -1100,6 +1094,37 @@ test("색 모드 버튼은 44px 원형이고 CSS에서 화면 색에 맞는 아�
 // ---- 답변 모드 선택 표시 ----
 
 // 선택자가 묶음 규칙의 둘째 줄에도 나타날 수 있으므로 앞 줄이 쉼표로 끝나는 자리는 건너뛴다.
+test("음각양각에서 활성 볼록 컨트롤을 누르는 동안 오목하게 표시한다", () => {
+  const { css } = indicatorCss();
+  const recessed = [...css.matchAll(/^\s*([^{}]+:active)\s*\{([^{}]*)\}/gm)]
+    .filter(([, , body]) => /box-shadow:\s*var\(--shadow-recessed\);/.test(body));
+  assert.equal(recessed.length, 2);
+  const theme = 'html[data-theme="neumorphic"]';
+  for (const [, selector] of recessed) assert.ok(selector.trim().startsWith(theme));
+
+  const list = css.match(/^html\[data-theme="neumorphic"\] :is\(([^{}]+)\):where\(:not\(\.chat-send\):not\(:disabled\):not\(\[aria-disabled="true"\]\)\):active\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/m)?.[1];
+  assert.ok(list, "보내기와 비활성 컨트롤을 제외한다");
+  const controls = list.split(",").map((selector) => selector.trim());
+  assert.deepEqual(controls, [
+    ".theme-toggle", ".tile", ".faq-item", ".campus-link", ".button-primary",
+    ".button-secondary", ".appearance-option", ".tab", ".chip", ".chat-plus",
+    "[data-demo-form] button", ".calendar-nav button", ".calendar-viewswitch button",
+    ".turn-action:where(:enabled)", ".version-step:where(:enabled)",
+    ".release-update .release-update-later",
+  ]);
+
+  assert.doesNotMatch(css, /transition(?:-property)?:[^;{}]*\b(?:box-shadow|all)\b/);
+  const reduced = css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\*,\s*\*::before,\s*\*::after\s*\{([^{}]*)\}\s*\.tile:active\s*\{([^{}]*)\}/);
+  assert.match(reduced?.[1] ?? "", /transition:\s*none !important;/);
+  assert.match(reduced?.[2] ?? "", /transform:\s*none;/);
+
+  const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8");
+  const effects = design.split("## 입체 효과")[1]?.split("## 화면")[0] ?? "";
+  assert.match(effects, /음각양각의 라이트·다크에서는 바로가기 타일, 많이 묻는 질문, 캠퍼스 바로가기, 색 모드 버튼, 보조 버튼, 추천 질문 칩, 일정 이전·다음 버튼을 누르는 동안 .+--shadow-recessed.+로 오목하게 표시한다\./);
+  assert.match(effects, /강조색으로 채운 보내기·받기, .+:disabled.+ 또는 .+aria-disabled="true".+ 상태, 평면은 눌림 그림자에서 제외한다\./);
+  assert.match(effects, /그림자는 전환 없이 바뀌며, 움직임 줄이기에서는 타일 축소와 전환을 끈다\./);
+});
+
 function indicatorCss() {
   const css = read("assets/app.css").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (selector) => {
