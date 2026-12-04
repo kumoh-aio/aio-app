@@ -80,6 +80,18 @@ for (const useObserver of [true, false]) {
     assert.equal(properties.get("--indicator-right"), "136px");
     assert.equal(attributes.get("data-indicator-dir"), "back");
     assert.deepEqual(flushed, ["instant", "instant"]);
+
+    update(second);
+    assert.equal(properties.get("--indicator-left"), "58px");
+    assert.deepEqual(flushed, ["instant", "instant", "instant"]);
+
+    update(null);
+    realign();
+    assert.equal(attributes.has("data-indicator"), false);
+    update(first, true);
+    assert.equal(properties.get("--indicator-left"), "0px");
+    assert.equal(attributes.get("data-indicator"), "ready");
+    assert.deepEqual(flushed, ["instant", "instant", "instant", "instant"]);
   });
 }
 

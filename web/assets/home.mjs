@@ -116,6 +116,84 @@ export function safeGuideItems(items) {
   return result;
 }
 
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const SHORTCUT_ICON_PATHS = {
+  rules: [
+    "M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0",
+    "M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0",
+    "M3 6l0 13",
+    "M12 6l0 13",
+    "M21 6l0 13",
+  ],
+  graduation: [
+    "M22 9l-10 -4l-10 4l10 4l10 -4v6",
+    "M6 10.6v5.4a6 3 0 0 0 12 0v-5.4",
+  ],
+  registration: [
+    "M3.5 5.5l1.5 1.5l2.5 -2.5",
+    "M3.5 11.5l1.5 1.5l2.5 -2.5",
+    "M3.5 17.5l1.5 1.5l2.5 -2.5",
+    "M11 6l9 0",
+    "M11 12l9 0",
+    "M11 18l9 0",
+  ],
+  leave: [
+    "M13 12v.01",
+    "M3 21h18",
+    "M5 21v-16a2 2 0 0 1 2 -2h7.5m2.5 10.5v7.5",
+    "M14 7h7m-3 -3l3 3l-3 3",
+  ],
+  scholarship: [
+    "M6 9a6 6 0 1 0 12 0a6 6 0 1 0 -12 0",
+    "M12 15l3.4 5.89l1.598 -3.233l3.598 .232l-3.4 -5.889",
+    "M6.802 12l-3.4 5.89l3.598 -.233l1.598 3.232l3.4 -5.889",
+  ],
+  grades: [
+    "M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -6",
+    "M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -10",
+    "M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -14",
+    "M4 20h14",
+  ],
+  certificate: [
+    "M12 15a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    "M13 17.5v4.5l2 -1.5l2 1.5v-4.5",
+    "M10 19h-5a2 2 0 0 1 -2 -2v-10c0 -1.1 .9 -2 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -1 1.73",
+    "M6 9l12 0",
+    "M6 12l3 0",
+    "M6 15l2 0",
+  ],
+  calendar: [
+    "M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12",
+    "M16 3v4",
+    "M8 3v4",
+    "M4 11h16",
+  ],
+};
+
+function createShortcutIcon(doc, id) {
+  const icon = doc.createElementNS(SVG_NAMESPACE, "svg");
+  const attrs = {
+    class: "tile-icon",
+    width: "24",
+    height: "24",
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    focusable: "false",
+  };
+  for (const [name, value] of Object.entries(attrs)) icon.setAttribute(name, value);
+  for (const data of SHORTCUT_ICON_PATHS[id]) {
+    const path = doc.createElementNS(SVG_NAMESPACE, "path");
+    path.setAttribute("d", data);
+    icon.append(path);
+  }
+  return icon;
+}
+
 function el(doc, tag, { className, text, attrs } = {}) {
   const node = doc.createElement(tag);
   if (className) node.className = className;
@@ -213,9 +291,9 @@ export function mountHome({ root, doc, storage, loadCampusGuide, navigate }) {
     const li = el(doc, "li");
     const button = el(doc, "button", {
       className: "tile",
-      text: item.label,
       attrs: { type: "button", "data-shortcut": item.id },
     });
+    button.append(createShortcutIcon(doc, item.id), el(doc, "span", { className: "tile-label", text: item.label }));
     button.addEventListener("click", () => {
       if (item.draft) ask(item.draft);
       else navigate(item.route);
