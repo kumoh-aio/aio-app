@@ -67,7 +67,7 @@ function worker(scope = "https://example.invalid/app/", fetchResponse = () => "n
     caches: { open: async (name) => { calls.opened.push(name); return cache; },
       keys: async () => ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4",
         "aio-shell-v5", "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10",
-        "aio-shell-v11", "aio-shell-v12", "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "unrelated"],
+        "aio-shell-v11", "aio-shell-v12", "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "aio-shell-v16", "unrelated"],
       delete: async (name) => calls.deleted.push(name) },
     fetch: async (request, options) => {
       calls.fetched.push({ request, cache: options?.cache });
@@ -132,12 +132,12 @@ test("precache files exist or are generated icons", async () => {
   }
 });
 
-test("activate removes v0 through v14 app caches and preserves v15 and unrelated caches", async () => {
+test("activate removes v0 through v15 app caches and preserves v16 and unrelated caches", async () => {
   const { events, calls } = worker();
   let pending;
   events.install({ waitUntil: (promise) => { pending = promise; } });
   await pending;
-  assert.deepEqual(calls.opened, ["aio-shell-v15"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v16"]);
   assert.ok(calls.added.includes("https://example.invalid/app/assets/send-icon.mjs"), "send icon module is cached");
   assert.ok(calls.added.includes("https://example.invalid/app/assets/release-update.mjs"), "release update module is cached");
   events.activate({ waitUntil: (promise) => { pending = promise; } });
@@ -145,7 +145,7 @@ test("activate removes v0 through v14 app caches and preserves v15 and unrelated
   assert.deepEqual(calls.deleted,
     ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4", "aio-shell-v5",
       "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10", "aio-shell-v11", "aio-shell-v12",
-      "aio-shell-v13", "aio-shell-v14"]);
+      "aio-shell-v13", "aio-shell-v14", "aio-shell-v15"]);
   assert.equal(calls.claimed, 1);
 });
 
@@ -239,7 +239,7 @@ test("listed CSS GET refreshes the old shell entry for the next offline load", a
   online = false;
   const offlineCss = await fetchShell(events, request);
   assert.equal(await offlineCss.text(), ".tab-bar::before { content: ''; }");
-  assert.deepEqual(calls.opened, ["aio-shell-v15", "aio-shell-v15"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v16", "aio-shell-v16"]);
 });
 
 test("a shell cache write failure still returns the online response", async () => {
@@ -249,7 +249,7 @@ test("a shell cache write failure still returns the online response", async () =
   cache.match = async () => assert.fail("a successful fetch needs no fallback");
   const request = { url: "https://example.invalid/app/index.html", method: "GET" };
   assert.equal(await fetchShell(events, request), fresh);
-  assert.deepEqual(calls.opened, ["aio-shell-v15"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v16"]);
 });
 
 test("listed GET falls back to the shell cache only when fetch rejects", async () => {
@@ -262,7 +262,7 @@ test("listed GET falls back to the shell cache only when fetch rejects", async (
     return "cached";
   };
   assert.equal(await fetchShell(events, request), "cached");
-  assert.deepEqual(calls.opened, ["aio-shell-v15"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v16"]);
 
   cache.match = async () => undefined;
   await assert.rejects(fetchShell(events, request), (error) => error === offline);

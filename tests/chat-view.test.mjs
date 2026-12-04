@@ -1500,7 +1500,7 @@ test("app.css: 채팅 규칙은 포커스 규칙 앞에 있고 터치 영역은 
   assert.ok(stepAt > 0 && stepAt < focusAt);
   const step = css.slice(stepAt, css.indexOf("}", stepAt));
   assert.match(step, /min-width:\s*var\(--touch\)/);
-  assert.match(step, /border:\s*1px solid var\(--color-control-border\)/);
+  assert.match(step, /border:\s*var\(--border-control\)/);
   assert.match(step, /color:\s*var\(--color-school-blue\)/);
   const disabledAt = css.indexOf(".turn-action:disabled");
   assert.ok(disabledAt > stepAt && disabledAt < focusAt);

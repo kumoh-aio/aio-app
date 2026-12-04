@@ -487,7 +487,7 @@ test("빠른 실행 링: 장식 레이어는 누르기를 막지 않고 버튼·
   const item = rule(".qa-item");
   assert.match(item, /width:\s*var\(--qa-size\);\s*height:\s*var\(--qa-size\)/);
   assert.match(item, /min-width:\s*var\(--touch\);\s*min-height:\s*var\(--touch\)/);
-  assert.match(item, /border:\s*1px solid var\(--color-control-border\)/);
+  assert.match(item, /border:\s*var\(--border-control\)/);
   assert.match(item, /color:\s*var\(--color-on-accent\)/);
   assert.match(item, /pointer-events:\s*none/, "닫힌 버블은 누를 수 없다");
   assert.doesNotMatch(item, /outline/, "포커스는 공통 외곽선을 쓴다");
@@ -752,7 +752,7 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.doesNotMatch(bubble, /#[\da-f]{3,8}\b|--color-navy/i, "남색 통짜 말풍선을 쓰지 않는다");
   const raised = css.match(/html\[data-theme="neumorphic"\] :is\(([^)]*)\)\s*\{\s*border-color:\s*transparent;\s*box-shadow:\s*var\(--shadow-raised\);/)?.[1] ?? "";
   const raisedList = raised.split(",").map((part) => part.trim());
-  for (const selector of [".chip", ".chat-plus", ".chat-pen", "[data-demo-form] button", ".calendar-nav button", ".calendar-viewswitch button"]) {
+  for (const selector of [".chip", ".chat-plus", "[data-demo-form] button", ".calendar-nav button", ".calendar-viewswitch button"]) {
     assert.ok(raisedList.includes(selector), `${selector} 볼록`);
   }
   const pressed = css.match(/html\[data-theme="neumorphic"\] :is\(([^)]*)\):active\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/)?.[1] ?? "";
@@ -793,6 +793,55 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.doesNotMatch(screens, /#[\da-f]{3,8}\b|rgba?\(|gradient|backdrop-filter/i);
   const neumorphic = css.slice(css.indexOf('html[data-theme="neumorphic"] {'), css.indexOf(".appearance-option:has(input:focus-visible)"));
   assert.doesNotMatch(neumorphic, /#[\da-f]{3,8}\b|rgba?\(|gradient|backdrop-filter/i);
+});
+
+test("손글씨 패드의 평면 경계와 음각양각 상태는 공통 토큰을 따른다", () => {
+  const { css, rule } = indicatorCss();
+  const theme = 'html[data-theme="neumorphic"]';
+  const value = (body, name) => body.match(new RegExp(`(?:^|[\\s;])${name}:\\s*([^;]+);`))?.[1].trim();
+  for (const selector of [".chat-pen", ".handwriting-pad", ".handwriting-canvas", ".handwriting-pad button"]) {
+    const border = selector === ".handwriting-pad" ? "--border-card" : "--border-control";
+    assert.equal(value(rule(selector), "border"), `var(${border})`, selector);
+  }
+  assert.equal([...css.matchAll(/1px solid var\(--color-control-border\)/g)].length, 1);
+  const flat = rule(":root");
+  const effect = rule(theme);
+  assert.equal(value(flat, "--shadow-card"), "none");
+  assert.equal(value(flat, "--shadow-input"), "none");
+  assert.equal(value(effect, "--border-control"), "0");
+  assert.equal(value(effect, "--border-card"), "0");
+  assert.equal(value(effect, "--shadow-card"), "var(--shadow-raised)");
+  assert.equal(value(effect, "--shadow-input"), "var(--shadow-recessed)");
+  assert.equal(value(rule(".handwriting-pad"), "box-shadow"), "var(--shadow-card)");
+  assert.equal(value(rule(".handwriting-canvas"), "box-shadow"), "var(--shadow-input)");
+  const enabled = `${theme} :is(.chat-pen, .handwriting-pad button):enabled`;
+  assert.equal(value(rule(enabled), "box-shadow"), "var(--shadow-raised)");
+  assert.equal(value(rule(`${enabled}:active`), "box-shadow"), "var(--shadow-recessed)");
+  const disabled = ".handwriting-pad button:disabled,\n.chat-pen:disabled";
+  assert.equal(value(rule(disabled), "color"), "var(--color-text-muted)");
+  assert.equal(value(rule(disabled), "box-shadow"), "none");
+  const insert = rule('.handwriting-pad [data-handwriting-action="insert"]:enabled');
+  assert.equal(value(insert, "color"), "var(--color-school-blue)");
+  assert.equal(value(insert, "background"), undefined);
+});
+
+test("설계 문서의 색과 입체 효과 표는 라이트·다크 CSS 토큰과 같다", () => {
+  const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8");
+  const rows = [...design.matchAll(/^\| [^|\r\n]+ `(--[\w-]+)` \| `([^`]+)` \| `([^`]+)` \|\r?$/gm)];
+  const palette = Object.fromEntries(palettes());
+  const expected = [
+    "color-paper", "color-surface", "color-raised", "color-text", "color-text-muted",
+    "color-school-blue", "color-on-accent", "color-border", "color-control-border",
+    "color-yellow", "color-coral", "color-success", "color-warn", "color-error",
+    "shadow-raised", "shadow-recessed",
+  ];
+  assert.deepEqual(rows.map(([, token]) => token), expected.map((token) => `--${token}`));
+  for (const [, token, light, dark] of rows) {
+    const reference = `var(${token})`;
+    assert.equal(light.toUpperCase(), palette.light(reference), token);
+    assert.equal(dark.toUpperCase(), palette.dark(reference), token);
+    assert.equal(dark.toUpperCase(), palette.system(reference), token);
+  }
 });
 
 test("움직임 줄이기: 알약·누름 전환과 타일 눌림 축소를 끈다", () => {
