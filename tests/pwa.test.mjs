@@ -30,7 +30,7 @@ const taskAFiles = ["assets/chat-client.mjs", "assets/chat-history.mjs", "assets
 const taskBFiles = ["assets/graduation-view.mjs", "assets/calendar-view.mjs"];
 
 // 셸 캐시 판을 올릴 때는 이 숫자만 바꾼다. 기대 목록은 모두 여기서 만든다.
-const SHELL_VERSION = 33;
+const SHELL_VERSION = 34;
 const shellCache = (version) => `aio-shell-v${version}`;
 const CURRENT_SHELL = shellCache(SHELL_VERSION);
 const OLD_SHELLS = Array.from({ length: SHELL_VERSION }, (_, version) => shellCache(version));
@@ -89,9 +89,9 @@ test("manifest and real PNG icon dimensions match", () => {
   assert.equal(manifest.name, "아이오 · 금오공대 학사 행정");
   assert.equal(manifest.short_name, "아이오");
   assert.equal(manifest.start_url, "./#/home");
-  // 음각양각 기본 배경(라이트)과 같은 색으로 스플래시와 주소 표시줄을 맞춘다.
-  assert.equal(manifest.theme_color, "#E7ECF4");
-  assert.equal(manifest.background_color, "#E7ECF4");
+  // 음각양각 기본 배경(라이트 B)과 같은 색으로 스플래시와 주소 표시줄을 맞춘다.
+  assert.equal(manifest.theme_color, "#EEF1F6");
+  assert.equal(manifest.background_color, "#EEF1F6");
   assert.deepEqual(manifest.icons.map((icon) => icon.sizes), ["192x192", "512x512"]);
   for (const icon of manifest.icons) {
     const size = Number(icon.sizes.split("x")[0]);
