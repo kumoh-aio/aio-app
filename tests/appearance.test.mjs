@@ -1651,12 +1651,33 @@ function modeModel(css = indicatorCss().css) {
   const motion = new Set(["transition", "animation", "scroll-behavior"]);
   // 맞는지 알 수 없는 규칙이 써도 네 상태 판정에 영향이 없는 속성.
   const transientSafe = new Set(["outline", "outline-offset", "cursor", "transition", "animation", "scroll-behavior", "box-sizing"]);
+  // 움직임도 최종 모습을 바꿀 수 있다. 애니메이션은 키프레임으로 아무 속성이나 덮으므로 none만 허용하고,
+  // 전환은 좌표·경계색·채움·글자색만, 시간은 선택 표시 토큰이나 300ms 이하만 허용한다(긴 지연으로 옛 모습을 붙잡지 않게).
+  const transitionProps = new Set(["left", "right", "border-color", "background-color", "color"]);
+  const timingTokens = new Set(["indicator-duration", "indicator-lag", "indicator-trail", "indicator-ease", "transition"]);
+  const checkMotion = (prop, raw, label) => {
+    const value = raw.replace(/\s*!\s*important\s*$/i, "");
+    if (prop === "animation") assert.equal(value, "none", `애니메이션은 none만 쓴다: ${label}`);
+    if (prop !== "transition" || value === "none") return;
+    for (const item of cssSplitTop(value, ",")) {
+      const [name, ...rest] = cssSplitTop(item, " ");
+      assert.ok(transitionProps.has(name), `전환할 수 없는 속성: ${label}`);
+      for (const token of rest) {
+        const variable = token.match(/^var\(--([\w-]+)\)$/)?.[1];
+        const time = token.match(/^(\d+(?:\.\d+)?)(ms|s)$/);
+        if (variable) assert.ok(timingTokens.has(variable), `전환 시간 토큰: ${label}`);
+        else if (time) assert.ok(Number(time[1]) * (time[2] === "s" ? 1000 : 1) <= 300, `전환 시간·지연은 300ms 이하: ${label}`);
+        else assert.match(token, /^(?:ease|ease-in|ease-out|ease-in-out|linear|cubic-bezier\([^()]*\))$/, `전환 곡선: ${label}`);
+      }
+    }
+  };
   // 선언을 개별 속성으로 푼다. 모르는 속성, 여러 값, 색이 아닌 var(), 움직임 밖의 !important는 바로 실패한다.
   const longhands = (prop, raw, where, tokens) => {
     const label = `${where} { ${prop}: ${raw} }`;
     const important = /!\s*important\s*$/i.test(raw);
     const value = raw.replace(/\s*!\s*important\s*$/i, "");
     assert.ok(!important || motion.has(prop), `!important는 움직임 속성에만 쓴다: ${label}`);
+    checkMotion(prop, raw, label);
     if (prop.startsWith("--")) {
       assert.ok(prop.startsWith("--indicator-"), `답변 모드 요소에서 토큰을 다시 정의하지 않는다: ${label}`);
       return { parts: { [prop]: value }, important };
@@ -1722,8 +1743,13 @@ function modeModel(css = indicatorCss().css) {
         if (match === NO_MATCH) continue;
         rule.declarations.forEach(([prop, raw], at) => {
           const where = `${rule.selectorText}${rule.atRules.length ? ` (${rule.atRules.join(" ")})` : ""}`;
-          if (match === MAYBE_MATCH) {
-            assert.ok(transientSafe.has(prop), `조건을 알 수 없는 규칙은 판정 밖 속성만 쓴다: ${where} { ${prop}: ${raw} }`);
+          // @media·@supports 안의 규칙은 조건이 참인지 이 모형으로 알 수 없다. 선택이 맞는지 모르는 규칙과 같이
+          // 판정 밖 속성(과 선택 표시 시간 토큰)만 허용하고 캐스케이드에는 넣지 않는다. 필요한 규칙을 조건으로 감싸면 여기서 실패한다.
+          if (match === MAYBE_MATCH || rule.atRules.length) {
+            const label = `${where} { ${prop}: ${raw} }`;
+            assert.ok(transientSafe.has(prop) || prop.startsWith("--indicator-"), `조건을 알 수 없는 규칙은 판정 밖 속성만 쓴다: ${label}`);
+            assert.ok(!/!\s*important\s*$/i.test(raw) || motion.has(prop), `!important는 움직임 속성에만 쓴다: ${label}`);
+            checkMotion(prop, raw, label);
             return;
           }
           const { parts, important } = longhands(prop, raw, where, tokens);
@@ -1793,6 +1819,13 @@ function assertModeStates(css) {
     assert.equal(value(state, "before", "left"), "var(--indicator-left, 0px)");
     assert.equal(value(state, "before", "right"), "var(--indicator-right, 0px)");
   }
+  // z-index -1 표식이 그룹 바탕 위·버튼 글자 아래에 그려지려면 그룹이 쌓임 맥락을 만들어야 한다.
+  for (const state of all) {
+    assert.equal(value(state, "group", "position"), "relative");
+    assert.equal(value(state, "group", "isolation"), "isolate", "isolation이 풀리면 표식이 그룹 바탕 뒤로 숨는다");
+    assert.equal(value(state, "before", "z-index"), "-1");
+    assert.equal(value(state, "before", "pointer-events"), "none");
+  }
   // 고른 글자는 두 모드·네 상태 모두 강조색, 고르지 않은 글자는 보조색이다. 모드별 색 규칙은 없다.
   for (const state of all) {
     assert.equal(value(state, "button", "color"), "var(--color-school-blue)");
@@ -1824,6 +1857,13 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     assert.ok(!after || body.includes(after), `${selector} 안의 ${after}`);
     return css.slice(0, cut) + text + css.slice(cut);
   };
+  // 규칙 하나를 통째로 at-rule 안에 넣는다.
+  const wrap = (selector, opening) => {
+    const at = css.indexOf(`\n${selector} {`);
+    assert.ok(at >= 0, selector);
+    const end = css.indexOf("}", at) + 1;
+    return `${css.slice(0, at)}\n${opening}${css.slice(at, end)}\n}${css.slice(end)}`;
+  };
   const mark = ".mode-group[data-indicator]::before";
   const readyPressed = '.mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"]';
   const broken = {
@@ -1845,6 +1885,10 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "조건부 규칙의 !important": `${css}\n@media (min-width: 1px) {\n  .mode-group[data-indicator]::before {\n    opacity: 0 !important;\n  }\n}\n`,
     "조건을 알 수 없는 규칙": `${css}\n.mode-group:hover::before {\n  border-style: none;\n}\n`,
     "조상에서 토큰 재정의": `${css}\n.ask-actions {\n  --color-school-blue: transparent;\n}\n`,
+    "@media print로 감싼 ready 표식": wrap('.mode-group[data-indicator="ready"]::before', "@media print {"),
+    "isolation: auto": inject(".mode-group", "  isolation: auto;\n"),
+    "키프레임으로 숨기는 애니메이션": `${inject(mark, "  animation: hide-selection 1s infinite;\n")}\n@keyframes hide-selection {\n  from, to {\n    opacity: 0;\n  }\n}\n`,
+    "긴 지연으로 붙잡은 opacity 전환": inject('.mode-group[data-indicator="ready"]::before', "  transition: opacity 0s 999s;\n"),
   };
   assertModeStates(css);
   for (const [label, mutated] of Object.entries(broken)) {
