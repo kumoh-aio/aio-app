@@ -1621,16 +1621,21 @@ function modeModel(css = indicatorCss().css) {
     return { match, specificity };
   };
   // html에 닿는 규칙의 사용자 지정 속성으로 토큰을 푼다. @media 조건은 참으로 본다.
+  // 일반 속성과 같은 순서(!important → 구체성 → 순서)로 고르고, 값에서 !important를 뗀다.
+  // 맞는지 알 수 없는 규칙(:hover 등)이 html에서 토큰을 바꾸면 결과를 정할 수 없으므로 실패한다.
   const tokensFor = (chain) => {
     const entries = [];
     for (const rule of customRules) {
       const { match, specificity } = matchRule(rule, chain, 0, null);
-      if (match !== MATCH) continue;
+      if (match === NO_MATCH) continue;
       rule.declarations.forEach(([prop, raw], at) => {
-        if (prop.startsWith("--")) entries.push({ prop: prop.slice(2), raw, specificity, order: rule.order, at });
+        if (!prop.startsWith("--")) return;
+        assert.equal(match, MATCH, `조건을 알 수 없는 규칙이 html 토큰을 바꾼다: ${rule.selectorText} { ${prop}: ${raw} }`);
+        const important = /!\s*important\s*$/i.test(raw) ? 1 : 0;
+        entries.push({ prop: prop.slice(2), raw: raw.replace(/\s*!\s*important\s*$/i, ""), important, specificity, order: rule.order, at });
       });
     }
-    entries.sort((a, b) => a.specificity - b.specificity || a.order - b.order || a.at - b.at);
+    entries.sort((a, b) => a.important - b.important || a.specificity - b.specificity || a.order - b.order || a.at - b.at);
     return Object.fromEntries(entries.map(({ prop, raw }) => [prop, raw]));
   };
 
@@ -1766,7 +1771,7 @@ function modeModel(css = indicatorCss().css) {
   // 기준 팔레트: :root, 다크(:root[data-color-mode="dark"]·시스템 다크 @media), 음각양각 블록만으로 푼 토큰.
   // 설계 문서 표가 이 블록들과 같은지는 다른 검사가 본다. 다른 규칙이 html에서 토큰을 덮으면 실제 값이 여기서 어긋난다.
   const block = (pattern) => Object.fromEntries([...(css.match(pattern)?.[1] ?? "").matchAll(/--([\w-]+)\s*:\s*([^;]*[^;\s])\s*;/g)]
-    .map(([, key, raw]) => [key, raw.replace(/\s+/g, " ")]));
+    .map(([, key, raw]) => [key, raw.replace(/\s+/g, " ").replace(/\s*!\s*important$/i, "")]));
   const rootBlock = block(/(?:^|\})\s*:root\s*\{([^{}]*)\}/);
   const darkBlock = block(/:root\[data-color-mode="dark"\]\s*\{([^{}]*)\}/);
   const systemBlock = block(/@media \(prefers-color-scheme: dark\)\s*\{[^{}]+\{([^{}]*)\}/);
@@ -1949,6 +1954,8 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "다크 음각양각에서 오목 그림자 토큰 제거": `${css}\nhtml[data-theme="neumorphic"][data-color-mode="dark"] {\n  --shadow-recessed: none;\n}\n`,
     "라이트에서 강조색 토큰 덮기": `${css}\n:root[data-color-mode="light"] {\n  --color-school-blue: transparent;\n}\n`,
     "그룹 통째로 숨김": `${css}\n[class~="mode-group"][data-indicator="ready"] {\n  opacity: 0;\n}\n`,
+    "!important로 덮은 html 토큰": `${css}\nhtml {\n  --shadow-recessed: none !important;\n}\n`,
+    "조건을 알 수 없는 html 토큰": `${css}\nhtml:hover {\n  --shadow-recessed: none;\n}\n`,
     "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
   assertModeStates(css);
