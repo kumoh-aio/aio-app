@@ -641,19 +641,40 @@ a {
 }
 
 .thinking {
+  border: var(--border-control);
   border-radius: var(--radius-control);
   background: var(--color-paper);
+  box-shadow: var(--shadow-input);
 }
 
 .thinking-summary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
   min-height: var(--touch);
   padding: 0 12px;
   color: var(--color-text-muted);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.thinking-summary::-webkit-details-marker {
+  display: none;
+}
+
+.thinking-title {
+  overflow-wrap: anywhere;
+}
+
+.thinking-chevron {
+  flex-shrink: 0;
+}
+
+.thinking[open] .thinking-chevron {
+  transform: rotate(180deg);
 }
 
 .thinking-body {

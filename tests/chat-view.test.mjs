@@ -402,20 +402,42 @@ test("응답 중 갱신: 답이 쌓이고 교체되며 생각 과정은 기본 �
   const details = part(item, "data-thinking");
   assert.equal(details.tagName, "DETAILS");
   assert.equal(details.hidden, false);
+  const [summary, body] = details.children;
+  const [title, chevron] = summary.children;
+  assert.equal(summary.tagName, "SUMMARY");
+  assert.equal(title.tagName, "SPAN");
+  assert.equal(title.className, "thinking-title");
+  assert.equal(title.textContent, TEXT.thinking);
+  assert.equal(chevron.tagName, "SVG");
+  assert.equal(chevron.namespaceURI, "http://www.w3.org/2000/svg");
+  assert.equal(chevron.getAttribute("class"), "thinking-chevron");
+  for (const [name, value] of Object.entries({
+    "aria-hidden": "true", focusable: "false", width: "24", height: "24", stroke: "currentColor",
+  })) assert.equal(chevron.getAttribute(name), value);
   assert.equal(details.open, false, "기본 접힘");
   assert.equal(details.hasAttribute("open"), false);
   details.open = true; // 사용자가 펼침
+  const assertThinking = (expectedTitle) => {
+    assert.strictEqual(part(item, "data-thinking"), details);
+    assert.equal(details.hidden, false);
+    assert.equal(details.open, true);
+    assert.strictEqual(details.children[0], summary);
+    assert.strictEqual(details.children[1], body);
+    assert.equal(summary.children.length, 2);
+    assert.strictEqual(summary.children[0], title);
+    assert.strictEqual(summary.children[1], chevron);
+    assert.equal(title.textContent, expectedTitle);
+  };
 
   update({ status: "streaming", answer: "가상 답", thinking: "가상 생각", citations: [] });
-  update({ status: "streaming", answer: "가상 답 이어짐", thinking: "가상 생각", citations: [] });
+  update({ status: "streaming", answer: "가상 답 이어짐", thinking: "가상 생각", thinkingLabel: "가상 진행 제목", citations: [] });
   assert.equal(part(item, "data-answer-body").textContent, "가상 답 이어짐");
-  assert.equal(details, part(item, "data-thinking"), "카드는 다시 만들지 않는다");
-  assert.equal(details.open, true);
+  assertThinking("가상 진행 제목");
 
   gate.resolve();
   await done;
   assert.equal(part(item, "data-answer-body").textContent, "교체된 최종 답");
-  assert.equal(details.children[0].textContent, "Thought for 3 seconds");
+  assertThinking("Thought for 3 seconds");
   assert.equal(card.getAttribute("data-status"), "done");
   assert.equal(card.getAttribute("aria-busy"), "false");
   assert.equal(part(item, "data-answer-status").hidden, true);
@@ -716,7 +738,11 @@ test("완료된 대화만 생각 원문 없이 저장하고, 복원 화면은 �
     assert.deepEqual(strip(restoredItems[i], restored.part), strip(liveItems[i], live.part), `차례 ${i}`);
     const details = restored.part(restoredItems[i], "data-thinking");
     assert.equal(details.hidden, true, "복원 기록에는 생각 원문이 없다");
-    assert.equal(restored.part(restoredItems[i], "data-thinking-note").textContent, versions[i].thinkingLabel);
+    const note = restored.part(restoredItems[i], "data-thinking-note");
+    assert.equal(note.tagName, "P");
+    assert.equal(note.className, "thinking-note");
+    assert.equal(note.hidden, false);
+    assert.equal(note.textContent, versions[i].thinkingLabel);
   }
   assert.deepEqual(restored.q.users().map((u) => u.textContent), ["가상 하나", "가상 둘", "가상 셋"]);
 });

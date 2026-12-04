@@ -498,6 +498,10 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
     const card = el(doc, "article", { className: "card answer-card", attrs: { "aria-label": TEXT.aio, "data-answer": "" } });
     const thinking = el(doc, "details", { className: "thinking", attrs: { "data-thinking": "" } });
     const thinkingSummary = el(doc, "summary", { className: "thinking-summary" });
+    const thinkingTitleLabel = el(doc, "span", { className: "thinking-title" });
+    const thinkingChevron = createComposerIcon(doc, "M7 10l5 5 5-5");
+    thinkingChevron.setAttribute("class", "thinking-chevron");
+    thinkingSummary.append(thinkingTitleLabel, thinkingChevron);
     const thinkingBody = el(doc, "p", { className: "thinking-body" });
     thinking.append(thinkingSummary, thinkingBody);
     const thinkingNote = el(doc, "p", { className: "thinking-note", attrs: { "data-thinking-note": "" } });
@@ -518,7 +522,7 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
 
     return {
       userItem, bubble, editForm, editInput, editCancel, editSubmit, actions, edit, nav, prev, versionLabel, next,
-      aioItem, card, thinking, thinkingSummary, thinkingBody, thinkingNote, answer, notice, turnStatus, retry, regenerate,
+      aioItem, card, thinking, thinkingTitleLabel, thinkingBody, thinkingNote, answer, notice, turnStatus, retry, regenerate,
       citeSection, citeList,
     };
   }
@@ -595,7 +599,7 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
     // 생각 과정: 원문이 있으면 접기(기본 닫힘, 사용자가 연 상태는 건드리지 않음), 복원 기록이면 제목 한 줄
     const title = thinkingTitle(state);
     view.thinking.hidden = !state.thinking;
-    view.thinkingSummary.textContent = title;
+    view.thinkingTitleLabel.textContent = title;
     view.thinkingBody.textContent = state.thinking;
     const hasNote = !state.thinking && (state.thinkingLabel || state.latencyMs) && state.status === "done";
     view.thinkingNote.hidden = !hasNote;
