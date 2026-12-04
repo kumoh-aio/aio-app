@@ -1757,24 +1757,79 @@ function modeModel(css = indicatorCss().css) {
         });
       }
       entries.sort((a, b) => a.important - b.important || a.specificity - b.specificity || a.order - b.order || a.at - b.at);
-      return { variant, map: Object.fromEntries(entries.map(({ name, value }) => [name, value])) };
+      return { variant, tokens, map: Object.fromEntries(entries.map(({ name, value }) => [name, value])) };
     });
     cache.set(key, results);
     return results;
   };
-  // 모든 변형(홈·아이오, 빠르게·깊이 생각, 방향, 색 모드)에서 같은 값이어야 한다.
+
+  // 기준 팔레트: :root, 다크(:root[data-color-mode="dark"]·시스템 다크 @media), 음각양각 블록만으로 푼 토큰.
+  // 설계 문서 표가 이 블록들과 같은지는 다른 검사가 본다. 다른 규칙이 html에서 토큰을 덮으면 실제 값이 여기서 어긋난다.
+  const block = (pattern) => Object.fromEntries([...(css.match(pattern)?.[1] ?? "").matchAll(/--([\w-]+)\s*:\s*([^;]*[^;\s])\s*;/g)]
+    .map(([, key, raw]) => [key, raw.replace(/\s+/g, " ")]));
+  const rootBlock = block(/(?:^|\})\s*:root\s*\{([^{}]*)\}/);
+  const darkBlock = block(/:root\[data-color-mode="dark"\]\s*\{([^{}]*)\}/);
+  const systemBlock = block(/@media \(prefers-color-scheme: dark\)\s*\{[^{}]+\{([^{}]*)\}/);
+  const neuBlock = block(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/);
+  assert.ok(rootBlock["color-school-blue"] && darkBlock["color-school-blue"] && systemBlock["color-school-blue"] && neuBlock["shadow-input"], "기준 토큰 블록");
+  const canonical = (theme, colorMode) => ({
+    ...rootBlock,
+    ...(theme === "neu" ? neuBlock : {}),
+    ...(colorMode === "dark" ? darkBlock : {}),
+    ...(colorMode !== "light" ? systemBlock : {}),
+  });
+  const resolveDeep = (raw, tokens, depth = 0) => {
+    assert.ok(depth < 12, `토큰이 끝없이 이어진다: ${raw}`);
+    return raw.replace(/var\(--([\w-]+)(?:\s*,[^()]*)?\)/g, (whole, name) => (tokens[name] === undefined ? whole : resolveDeep(tokens[name], tokens, depth + 1)));
+  };
+
+  // 모든 변형(홈·아이오, 빠르게·깊이 생각, 방향, 색 모드)에서 같은 값이어야 하고,
+  // 그 변형의 실제 토큰으로 끝까지 푼 값이 기준 팔레트로 푼 값과 같아야 한다. 이름만 맞고 값이 none이 되는 경우를 막는다.
   const value = (state, target, prop) => {
     const results = computed(state, target);
     const values = new Set(results.map(({ map }) => JSON.stringify(map[prop] ?? null)));
     assert.equal(values.size, 1, `변형마다 ${prop} 값이 다르다: ${target} ${JSON.stringify(state)} ${[...values].join(" / ")}`);
+    for (const { variant, tokens, map } of results) {
+      if (map[prop] === undefined) continue;
+      assert.equal(resolveDeep(map[prop], tokens), resolveDeep(map[prop], canonical(state.theme, variant.colorMode)),
+        `${target} ${prop}의 실제 토큰 값이 기준과 다르다: ${JSON.stringify(state)} ${variant.colorMode}`);
+    }
     return results[0].map[prop];
   };
-  return { value };
+
+  // 그룹·버튼과 그 조상이 통째로 숨거나 뒤틀리지 않는다. 숨김 계열 속성은 조건을 알 수 없는 규칙에서 쓰지 않고,
+  // 확정된 규칙에서도 보이는 값만 쓴다. 캐스케이드에서 질 선언이라도 숨기는 값이면 실패로 본다.
+  const hideProps = new Set(["opacity", "visibility", "display", "content-visibility", "clip", "clip-path", "filter", "backdrop-filter",
+    "transform", "translate", "rotate", "scale", "zoom", "mask", "mask-image", "-webkit-mask", "-webkit-mask-image"]);
+  const visibleValue = (prop, raw) => {
+    if (prop === "opacity") return raw === "1";
+    if (prop === "visibility") return raw === "visible";
+    if (prop === "display") return !/^(?:none|contents)$/.test(raw);
+    return false;
+  };
+  const assertVisibleChain = (state) => {
+    for (const variant of variants) for (const pressed of [true, false]) {
+      const chain = chainFor({ ...variant, theme: state.theme, indicator: state.indicator, pressed });
+      chain.forEach((element, index) => {
+        for (const rule of rules) {
+          const { match } = matchRule(rule, chain, index, null);
+          if (match === NO_MATCH) continue;
+          for (const [prop, raw] of rule.declarations) {
+            if (!hideProps.has(prop)) continue;
+            const label = `${element.tag} ← ${rule.selectorText} { ${prop}: ${raw} }`;
+            assert.ok(match === MATCH && !rule.atRules.length, `조건을 알 수 없는 규칙이 숨김 계열 속성을 쓴다: ${label}`);
+            assert.ok(visibleValue(prop, raw.replace(/\s*!\s*important\s*$/i, "")), `답변 모드가 보이지 않게 된다: ${label}`);
+          }
+        }
+      });
+    }
+  };
+  return { value, assertVisibleChain };
 }
 
 // 네 상태 판정. 실제 CSS에도, 메모리에서 일부러 망가뜨린 CSS에도 같은 판정을 돌린다.
 function assertModeStates(css) {
-  const { value } = modeModel(css);
+  const { value, assertVisibleChain } = modeModel(css);
   const flatInstant = { theme: "flat", indicator: "instant" };
   const flatReady = { theme: "flat", indicator: "ready" };
   const neuInstant = { theme: "neu", indicator: "instant" };
@@ -1839,6 +1894,8 @@ function assertModeStates(css) {
     assert.equal(value(state, "group", "border-style"), "solid");
   }
   for (const state of [neuInstant, neuReady]) assert.equal(value(state, "group", "border-width"), "0");
+  // 그룹·버튼과 조상은 네 상태 모두 보인다.
+  for (const state of all) assertVisibleChain(state);
 }
 
 test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시를 버튼과 표식 중 한 곳만 맡는다", () => {
@@ -1889,6 +1946,10 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "isolation: auto": inject(".mode-group", "  isolation: auto;\n"),
     "키프레임으로 숨기는 애니메이션": `${inject(mark, "  animation: hide-selection 1s infinite;\n")}\n@keyframes hide-selection {\n  from, to {\n    opacity: 0;\n  }\n}\n`,
     "긴 지연으로 붙잡은 opacity 전환": inject('.mode-group[data-indicator="ready"]::before', "  transition: opacity 0s 999s;\n"),
+    "다크 음각양각에서 오목 그림자 토큰 제거": `${css}\nhtml[data-theme="neumorphic"][data-color-mode="dark"] {\n  --shadow-recessed: none;\n}\n`,
+    "라이트에서 강조색 토큰 덮기": `${css}\n:root[data-color-mode="light"] {\n  --color-school-blue: transparent;\n}\n`,
+    "그룹 통째로 숨김": `${css}\n[class~="mode-group"][data-indicator="ready"] {\n  opacity: 0;\n}\n`,
+    "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
   assertModeStates(css);
   for (const [label, mutated] of Object.entries(broken)) {
