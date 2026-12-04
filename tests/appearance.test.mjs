@@ -751,8 +751,16 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
     assert.ok(pressedList.includes(selector), `${selector} 누르는 동안 오목`);
   }
   assert.match(rule('html[data-theme="neumorphic"] .chat-form-row'), /box-shadow:\s*var\(--shadow-recessed\)/);
-  assert.match(rule('html[data-theme="neumorphic"] .chat-form-row .chat-input'), /background:\s*transparent;\s*box-shadow:\s*none;/,
-    "입력 줄 안 입력창은 오목을 겹치지 않는다");
+  // 입력칸도 오목이다. 채팅 입력칸은 .ask-input을 함께 달아 --shadow-input(음각양각에서 오목)을 받고,
+  // 그 그림자를 다른 값으로 덮는 규칙이 없어야 한다.
+  assert.match(read("assets/chat-view.mjs"), /className: "ask-input chat-input"/, "채팅 입력칸은 .ask-input");
+  assert.match(rule(".ask-input"), /box-shadow:\s*var\(--shadow-input\)/);
+  assert.match(css.match(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/)?.[1] ?? "", /--shadow-input:\s*var\(--shadow-recessed\)/);
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/\.(?:chat|ask)-input\b/.test(selector)) continue;
+    const shadow = body.match(/box-shadow:\s*([^;]+);/)?.[1].trim();
+    if (shadow) assert.equal(shadow, "var(--shadow-input)", `입력칸 오목을 덮지 않는다: ${selector.trim()}`);
+  }
   // 답변 카드·일정 카드는 .card라 음각양각에서 --shadow-card(볼록)를 받는다.
   const effect = css.match(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/)?.[1] ?? "";
   assert.match(effect, /--shadow-card:\s*var\(--shadow-raised\)/);

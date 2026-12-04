@@ -1562,11 +1562,6 @@ html[data-theme="neumorphic"] .chat-form-row {
   box-shadow: var(--shadow-recessed);
 }
 
-html[data-theme="neumorphic"] .chat-form-row .chat-input {
-  background: transparent;
-  box-shadow: none;
-}
-
 html[data-theme="neumorphic"] .calendar-month {
   border-color: transparent;
   border-radius: var(--radius-card);
