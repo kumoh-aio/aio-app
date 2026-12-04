@@ -68,6 +68,50 @@ test("일정 필터는 라벨과 선택 상자를 띄우고 버튼 색을 즉시
   assert.doesNotMatch(buttons, /\btransition(?:-[\w-]+)?\s*:/);
 });
 
+test("일정 평면 보기 전환의 공유 경계는 선택과 관계없이 목록 왼쪽의 강조선 하나다", () => {
+  const css = read("assets/app.css").replace(/\r\n/g, "\n");
+  const view = read("assets/calendar-view.mjs");
+  const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const rule = (selector) => {
+    const match = rules.find(([, selectors]) => selectors.trim() === selector);
+    assert.ok(match, selector);
+    return match[2];
+  };
+
+  assert.match(view, /const calendarButton = element\("button", "button-secondary", "달력"\);/);
+  assert.match(view, /const listButton = element\("button", "button-secondary", "목록"\);/);
+  assert.match(view, /switcher\.append\(calendarButton, listButton\);/);
+  for (const [button, mode] of [["calendarButton", "calendar"], ["listButton", "list"]]) {
+    assert.ok(view.includes(`${button}.setAttribute("aria-pressed", String(mode === "${mode}"));`));
+    assert.ok(view.includes(`${button}.addEventListener("click", () => { mode = "${mode}"; renderCalendar(); });`));
+  }
+
+  const group = ".calendar-viewswitch";
+  const selected = `${group} button[aria-pressed="true"]`;
+  const buttons = rule(`${group} button,\n.calendar-nav button`);
+  assert.match(rule(":root"), /--border-control:\s*1px solid var\(--color-control-border\);/);
+  assert.match(rule(":root"), /--touch:\s*44px;/);
+  assert.match(buttons, /\bborder:\s*var\(--border-control\);/);
+  assert.match(buttons, /min-width:\s*var\(--touch\);/);
+  assert.match(buttons, /min-height:\s*var\(--touch\);/);
+  assert.match(rule(`${group} button:first-child:not(:last-child)`), /border-right-width:\s*0;/);
+  assert.doesNotMatch(rule(`${group} button + button`), /\bborder-left(?:-width)?\s*:/);
+  assert.match(rule(selected), /\bborder-color:\s*var\(--color-school-blue\);/);
+  assert.match(rule(`${selected} + button`), /border-left-color:\s*var\(--color-school-blue\);/);
+
+  const effect = 'html[data-theme="neumorphic"]';
+  assert.match(rule(effect), /--border-control:\s*0;/);
+  const recessed = rules.find(([, selector]) => selector.trim().startsWith(`${effect} :is(`) &&
+    selector.includes(selected + ","));
+  const raised = rules.find(([, selector]) => selector.trim().startsWith(`${effect} :is(`) &&
+    selector.includes(`${group} button,`));
+  assert.ok(recessed, "음각양각에서 선택한 보기 버튼");
+  assert.ok(raised, "음각양각 보기 버튼의 기본 모습");
+  assert.match(recessed[2], /box-shadow:\s*var\(--shadow-recessed\);/);
+  assert.match(raised[2], /box-shadow:\s*var\(--shadow-raised\);/);
+  assert.match(raised[2], /\bborder-color:\s*transparent;/);
+});
+
 function element(attrs = {}) {
   const values = new Map(Object.entries(attrs));
   return {
@@ -887,7 +931,9 @@ test("음각양각은 카드와 탭에 볼록한 그림자, 입력과 선택 상
 test("장식 띠를 제거하고 고른 탭은 알약이 없을 때 제자리에서 오목하게 표시한다", () => {
   const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(css, /border-(?:left|top):\s*[2-9]px solid\b/);
-  assert.doesNotMatch(css, /border-(?:left|top)-color:/);
+  const edgeColors = [...css.matchAll(/([^{}]+)\{[^{}]*border-(?:left|top)-color:/g)]
+    .map(([, selector]) => selector.trim());
+  assert.deepEqual(edgeColors, ['.calendar-viewswitch button[aria-pressed="true"] + button']);
   assert.doesNotMatch(css, /gradient|backdrop-filter/, "그라데이션 띠·유리 효과 없음");
   assert.match(css, /[^{}]*\.tab\[aria-current="page"\][^{}]*\{[^{}]*box-shadow:\s*var\(--shadow-recessed\)/);
   // 1px 구분선은 졸업 요건 줄과 달력 주 경계에만 남는다(색 띠가 아니라 구조선이다).
