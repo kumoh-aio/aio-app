@@ -1833,7 +1833,9 @@ html[data-theme="neumorphic"] :is(
 }
 
 .release-update .release-update-download {
-  color: var(--color-school-blue);
+  background: var(--color-school-blue);
+  color: var(--color-on-accent);
+  border-color: transparent;
 }
 
 /* 답변 모드·아래 탭 선택 표시는 두 모서리의 전환 시간을 달리해 움직인다. 두 표시가 같은 토큰을 쓴다. */
