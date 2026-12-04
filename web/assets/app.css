@@ -1608,7 +1608,7 @@ html[data-theme="neumorphic"] :is(.chat-pen, .handwriting-pad button):enabled {
   box-shadow: var(--shadow-raised);
 }
 
-html[data-theme="neumorphic"] :is(.chat-pen, .handwriting-pad button):enabled:active {
+html[data-theme="neumorphic"] :is(.chat-pen, .handwriting-pad button):enabled:where(:not([aria-disabled="true"])):active {
   box-shadow: var(--shadow-recessed);
 }
 
@@ -1663,11 +1663,11 @@ html[data-theme="neumorphic"] .button-secondary {
 
 html[data-theme="neumorphic"] :is(
   .theme-toggle, .tile, .faq-item, .campus-link, .button-primary,
-  .button-secondary, .chat-send, .appearance-option, .tab,
+  .button-secondary, .appearance-option, .tab,
   .chip, .chat-plus, [data-demo-form] button,
   .calendar-nav button, .calendar-viewswitch button,
-  .turn-action:where(:enabled), .version-step:where(:enabled), .release-update button
-):active {
+  .turn-action:where(:enabled), .version-step:where(:enabled), .release-update .release-update-later
+):where(:not(.chat-send):not(:disabled):not([aria-disabled="true"])):active {
   box-shadow: var(--shadow-recessed);
 }
 
