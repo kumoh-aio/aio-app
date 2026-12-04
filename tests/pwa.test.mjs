@@ -158,19 +158,105 @@ test(`activate removes only v0 through v${SHELL_VERSION - 1} app caches and pres
   assert.equal(calls.claimed, 1);
 });
 
+// 브라우저가 그리지 않는 HTML 주석과 <template> 내용은 검사 전에 걷어 낸다.
+const stripInert = (html) => html.replace(/<!--[\s\S]*?-->/g, "").replace(/<template\b[\s\S]*?<\/template\s*>/gi, "");
+
+// 여는 태그에서 속성 값을 읽는다. 큰따옴표·작은따옴표·따옴표 없는 값을 모두 받는다.
+function attr(openTag, name) {
+  const match = openTag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i"));
+  return match ? match[1] ?? match[2] ?? match[3] : undefined;
+}
+
+// class 속성의 토큰을 모두 가진 여는 태그를 문서 순서대로 찾는다. 토큰 순서와 다른 토큰은 따지지 않는다.
+function openTags(html, classes) {
+  return [...html.matchAll(/<([a-z][a-z0-9-]*)\b[^>]*>/gi)].flatMap((match) => {
+    const tokens = (attr(match[0], "class") ?? "").split(/\s+/);
+    return classes.every((name) => tokens.includes(name))
+      ? [{ tag: match[1].toLowerCase(), index: match.index, text: match[0] }] : [];
+  });
+}
+
+// start 위치의 여는 태그부터 짝이 맞는 닫는 태그까지 잘라 낸다.
+// 같은 이름의 안쪽 태그는 깊이를 세어 건너뛴다. 짝을 못 찾으면 빈 문자열이다.
+function tagBlock(html, start, tag) {
+  if (start < 0) return "";
+  const close = `</${tag}>`;
+  const tags = new RegExp(`<${tag}\\b[^>]*>|</${tag}>`, "g");
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let match; (match = tags.exec(html));) {
+    depth += match[0] === close ? -1 : 1;
+    if (depth === 0) return html.slice(start, tags.lastIndex);
+  }
+  return "";
+}
+
+const MORE_VIEW = /<section[^>]*data-view="more"/;
+const moreView = (html) => {
+  const markup = stripInert(html);
+  return tagBlock(markup, markup.search(MORE_VIEW), "section");
+};
+
+test("more view and card blocks stop at their own closing tags and skip inert markup", () => {
+  const card = '<div class="card appearance-card"><fieldset class="appearance-group"><div>a</div></fieldset></div>'
+    + '<fieldset class="appearance-group"></fieldset>';
+  assert.equal(tagBlock(card, 0, "div").split("<fieldset").length, 2,
+    "a group moved after the card's closing div is outside the block");
+  const page = '<main><section class="view" data-view="more"><section class="home-section">설정</section></section>'
+    + '<section class="card install-card" data-install="android"></section></main>';
+  const view = moreView(page);
+  assert.ok(view.includes("설정"), "nested section stays inside");
+  assert.doesNotMatch(view, /install-card/, "a card moved after the more view's closing section is outside the block");
+  assert.equal(tagBlock(page, page.search(/<div class="missing">/), "div"), "");
+  const commented = '<section data-view="more"><!-- <section class="card install-card"></section> --></section>';
+  assert.deepEqual(openTags(moreView(commented), ["install-card"]), [], "a commented-out card is not counted");
+  const extra = '<div class="extra card appearance-card"></div><div class="card appearance-card"></div><div class="card"></div>';
+  assert.equal(openTags(extra, ["card", "appearance-card"]).length, 2, "class tokens are counted regardless of other tokens");
+  const quoted = "<div class='extra card appearance-card'>가상 설정</div><div class=appearance-card data-class=card></div>"
+    + '<div class="card appearance-card"></div>';
+  assert.equal(openTags(quoted, ["card", "appearance-card"]).length, 2, "single-quoted class is counted and data-class is ignored");
+  assert.equal(attr("<section data-install='ios'>", "data-install"), "ios");
+  const templated = '<section data-view="more"><template><div class="card appearance-card">'
+    + '<fieldset class="appearance-group"></fieldset></div></template></section>';
+  assert.deepEqual(openTags(moreView(templated), ["appearance-card"]), [], "a card inside <template> is not counted");
+  assert.deepEqual(openTags(moreView(templated), ["appearance-group"]), [], "a group inside <template> is not counted");
+});
+
 test("more view replaces the empty card with static Android Chrome and iOS Safari install guides", () => {
   const html = read("web/index.html").toString();
-  const view = html.match(/<section[^>]*data-view="more"[\s\S]*?<\/main>/)?.[0] ?? "";
-  assert.ok(view, "more view exists");
+  // 주석과 <template> 내용을 걷어 낸 마크업에서 더보기 뷰의 짝이 맞는 </section>까지만 본다.
+  // 뷰 밖으로 옮기거나 주석·template으로 감싼 카드는 잡히지 않는다.
+  const view = moreView(html);
+  assert.ok(view, "more view exists and closes");
+  // 아래 검사는 정규식으로 태그를 읽는다. 그 전제(주석·template·작은따옴표 없음, 태그 안 큰따옴표 짝)를
+  // 실제 더보기 마크업에서 먼저 확인해, 전제를 벗어나는 마크업은 파서를 흉내 내지 않고 바로 실패시킨다.
+  const rawView = tagBlock(html, html.search(MORE_VIEW), "section");
+  assert.doesNotMatch(rawView, /<!--|<template\b|'/, "more view uses no comments, templates or single quotes");
+  for (const [tag] of rawView.matchAll(/<[^>]*>/g)) assert.equal(tag.split('"').length % 2, 1, `balanced quotes in ${tag}`);
   assert.doesNotMatch(view, /empty-state|들어갈 예정/);
   assert.match(view, /홈 화면에 아이오 설치하기/);
-  for (const [platform, heading] of [["android", "Android · Chrome"], ["ios", "iPhone · Safari"]]) {
-    const card = view.match(new RegExp(`<section[^>]*data-install="${platform}"[\\s\\S]*?</section>`))?.[0] ?? "";
-    assert.match(card, /class="card install-card"/, `${platform} card uses the shared card style`);
-    assert.ok(card.includes(heading), `${platform} heading`);
+  // 설계 문서 더보기 행의 구분(카드 경계·볼록, 옵션 경계·오목)은 이 클래스 구성을 전제로 한다.
+  // 개수는 class 토큰으로 센다. 다른 토큰이 붙은 같은 카드도 하나로 친다.
+  const installCards = openTags(view, ["install-card"]);
+  assert.deepEqual(installCards.map((card) => attr(card.text, "data-install")), ["android", "ios"], "two install cards");
+  for (const [index, heading] of ["Android · Chrome", "iPhone · Safari"].entries()) {
+    const { tag, text, index: start } = installCards[index];
+    assert.equal(tag, "section");
+    assert.ok(openTags(text, ["card", "install-card"]).length, `${heading} card uses the shared card style`);
+    const card = tagBlock(view, start, "section");
+    assert.ok(card.includes(heading), `${heading} heading`);
     assert.match(card, /<ol class="install-steps">/);
     assert.match(card, /홈 화면에 추가/);
   }
+  const settingsCards = openTags(view, ["card", "appearance-card"]);
+  assert.equal(settingsCards.length, 1, "one appearance card");
+  assert.equal(settingsCards[0].tag, "div");
+  const settings = tagBlock(view, settingsCards[0].index, "div");
+  assert.ok(settings, "appearance card closes");
+  assert.deepEqual(openTags(settings, ["appearance-group"]).map((group) => group.tag), ["fieldset", "fieldset"], "two groups in the appearance card");
+  const groups = [...settings.matchAll(/<fieldset class="appearance-group">\s*<legend>([^<]+)<\/legend>/g)].map((match) => match[1]);
+  assert.deepEqual(groups, ["색 모드", "입체 효과"], "color and effect groups inside the appearance card");
+  assert.equal(settings.split("<fieldset").length, 3, "no other fieldset in the appearance card");
   // 정적 안내만 둔다. APK 내려받기, 설치 이벤트 버튼, 외부 링크를 넣지 않는다.
   assert.doesNotMatch(view, /\.apk|APK|<a\s|<button|<script|href=/i);
 });

@@ -56,6 +56,16 @@ const event = (day, audience = `가상 대상 ${day}`) => ({
   ],
 });
 
+// 일정 카드는 공통 카드 경계·볼록과 일정 카드 규칙을 함께 받도록 두 클래스를 모두 쓴다.
+function assertEventCards(container, count) {
+  const cards = container.all("article");
+  assert.equal(cards.length, count);
+  for (const card of cards) {
+    const classes = card.className.split(" ");
+    assert.ok(classes.includes("card") && classes.includes("calendar-event"), `일정 카드 클래스: ${card.className}`);
+  }
+}
+
 function deferred() {
   let resolve;
   let reject;
@@ -106,8 +116,8 @@ test("2027/1 GET과 선택지, 4건 시작일순·기간·모든 출처와 확�
       assert.ok(card.textContent.includes(source.title));
       assert.ok(card.textContent.includes(`확인일 ${source.checked_on}`));
     }
-    assert.ok(card.className.includes("calendar-event"));
   }
+  assertEventCards(s.list, 4);
   assert.deepEqual(s.list.all("a").map((link) => link.getAttribute("href")),
     ["01", "02", "03", "04"].flatMap((day) => event(day).sources.map((source) => source.url)));
   for (const link of s.list.all("a")) {
@@ -220,6 +230,7 @@ test("달력 기본 보기, 키보드 포커스와 메모리 탐색", () => with
   assert.ok(s.root.byClass("calendar-dot").length > 0);
   assert.ok(s.root.byClass("calendar-more").length > 0);
   assert.equal(s.root.byClass("calendar-day-list")[0].all("h3").length, 4);
+  assertEventCards(s.root.byClass("calendar-day-list")[0], 4);
   s.root.byClass("calendar-nav")[0].children[0].dispatch("click");
   s.root.byClass("calendar-nav")[0].children[2].dispatch("click");
   s.root.byClass("calendar-day")[10].dispatch("click");
@@ -227,6 +238,7 @@ test("달력 기본 보기, 키보드 포커스와 메모리 탐색", () => with
   switcher.children[1].dispatch("click");
   assert.equal(s.list.hidden, false);
   assert.equal(switcher.children[1].getAttribute("aria-pressed"), "true");
+  assertEventCards(s.list, 4);
   switcher.children[0].dispatch("click");
   assert.equal(s.calls.length, 1);
 }));
