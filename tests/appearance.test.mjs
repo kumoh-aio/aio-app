@@ -2277,6 +2277,15 @@ test("설계 문서 화면 표는 평면·음각양각 열과 실제 바로가�
   assert.match(css, /\.ask-card \.button-primary,\s*\.chat-send\.button-primary\s*\{[^}]*background:\s*var\(--color-school-blue\);/);
   assert.match(rows["졸업 요건 진단"].parts, /이수 학점\/요구 학점/);
 
+  // 평면 홈에서 많이 묻는 질문과 캠퍼스 바로가기(.card campus-link)는 .card의 카드 경계 대신 컨트롤 경계를 쓴다.
+  const controlBorder = rows["홈"].flat.match(/([^,]+)은 컨트롤 경계/)?.[1].trim().split("·") ?? [];
+  for (const [name, selector] of [["많이 묻는 질문", ".faq-item"], ["캠퍼스 바로가기", ".campus-link"]]) {
+    assert.ok(controlBorder.includes(name), `평면 홈 컨트롤 경계: ${name}`);
+    assert.match(css, new RegExp(`\\n\\${selector} \\{[^}]*border:\\s*var\\(--border-control\\);`), selector);
+    assert.match(rows["홈"].raised, new RegExp(`${name}[^,]*는 볼록`), `음각양각 홈 볼록: ${name}`);
+  }
+  assert.match(read("assets/home.mjs"), /className: "card campus-link"/);
+
   for (const gone of ["기본판", "뉴모피즘", "검색", "남색", "학점 요약", "○○", "/130", "양각,", "음각,"]) {
     assert.ok(!lines.join("\n").includes(gone), `화면 표의 옛 설명: ${gone}`);
   }
