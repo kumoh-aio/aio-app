@@ -29,6 +29,14 @@ const taskAFiles = ["assets/chat-client.mjs", "assets/chat-history.mjs", "assets
 // 작업 B의 진단 화면과 일정 모듈은 통합 브랜치에서 함께 검사한다.
 const taskBFiles = ["assets/graduation-view.mjs", "assets/calendar-view.mjs"];
 
+// 셸 캐시 판을 올릴 때는 이 숫자만 바꾼다. 기대 목록은 모두 여기서 만든다.
+const SHELL_VERSION = 23;
+const shellCache = (version) => `aio-shell-v${version}`;
+const CURRENT_SHELL = shellCache(SHELL_VERSION);
+const OLD_SHELLS = Array.from({ length: SHELL_VERSION }, (_, version) => shellCache(version));
+// 지우면 안 되는 이름: 현재 판, 더 높은 판, 0을 앞에 붙인 다른 표기, 관계없는 캐시
+const KEPT_CACHES = [CURRENT_SHELL, shellCache(SHELL_VERSION + 1), "aio-shell-v017", "unrelated"];
+
 function crc32(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -65,10 +73,7 @@ function worker(scope = "https://example.invalid/app/", fetchResponse = () => "n
     self: { registration: { scope }, addEventListener: (name, handler) => { events[name] = handler; },
       clients: { claim: async () => { calls.claimed += 1; } } },
     caches: { open: async (name) => { calls.opened.push(name); return cache; },
-      keys: async () => ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4",
-        "aio-shell-v5", "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10",
-        "aio-shell-v11", "aio-shell-v12", "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "aio-shell-v16",
-        "aio-shell-v17", "aio-shell-v18", "aio-shell-v19", "aio-shell-v20", "aio-shell-v21", "aio-shell-v22", "aio-shell-v23", "aio-shell-v017", "unrelated"],
+      keys: async () => [...OLD_SHELLS, ...KEPT_CACHES],
       delete: async (name) => calls.deleted.push(name) },
     fetch: async (request, options) => {
       calls.fetched.push({ request, cache: options?.cache });
@@ -133,21 +138,21 @@ test("precache files exist or are generated icons", async () => {
   }
 });
 
-test("activate removes only v0 through v21 app caches and preserves v22, newer v23, v017 and unrelated caches", async () => {
+test(`activate removes only v0 through v${SHELL_VERSION - 1} app caches and preserves v${SHELL_VERSION}, newer v${SHELL_VERSION + 1}, v017 and unrelated caches`, async () => {
+  assert.equal(OLD_SHELLS.length, SHELL_VERSION);
+  assert.equal(OLD_SHELLS[0], "aio-shell-v0");
+  assert.equal(OLD_SHELLS.at(-1), shellCache(SHELL_VERSION - 1));
   const { events, calls } = worker();
   let pending;
   events.install({ waitUntil: (promise) => { pending = promise; } });
   await pending;
-  assert.deepEqual(calls.opened, ["aio-shell-v22"]);
+  assert.deepEqual(calls.opened, [CURRENT_SHELL]);
   assert.ok(calls.added.includes("https://example.invalid/app/assets/send-icon.mjs"), "send icon module is cached");
   assert.ok(calls.added.includes("https://example.invalid/app/assets/release-update.mjs"), "release update module is cached");
   events.activate({ waitUntil: (promise) => { pending = promise; } });
   await pending;
-  assert.deepEqual(calls.deleted,
-    ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4", "aio-shell-v5",
-      "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10", "aio-shell-v11", "aio-shell-v12",
-      "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "aio-shell-v16", "aio-shell-v17", "aio-shell-v18", "aio-shell-v19", "aio-shell-v20", "aio-shell-v21"]);
-  for (const kept of ["aio-shell-v22", "aio-shell-v23", "aio-shell-v017", "unrelated"]) {
+  assert.deepEqual(calls.deleted, OLD_SHELLS);
+  for (const kept of KEPT_CACHES) {
     assert.ok(!calls.deleted.includes(kept), `${kept} is preserved`);
   }
   assert.equal(calls.claimed, 1);
@@ -248,7 +253,7 @@ test("listed CSS GET refreshes the old shell entry for the next offline load", a
   online = false;
   const offlineCss = await fetchShell(events, request);
   assert.equal(await offlineCss.text(), ".tab-bar::before { content: ''; }");
-  assert.deepEqual(calls.opened, ["aio-shell-v22", "aio-shell-v22"]);
+  assert.deepEqual(calls.opened, [CURRENT_SHELL, CURRENT_SHELL]);
 });
 
 test("a shell cache write failure still returns the online response", async () => {
@@ -258,7 +263,7 @@ test("a shell cache write failure still returns the online response", async () =
   cache.match = async () => assert.fail("a successful fetch needs no fallback");
   const request = { url: "https://example.invalid/app/index.html", method: "GET" };
   assert.equal(await fetchShell(events, request), fresh);
-  assert.deepEqual(calls.opened, ["aio-shell-v22"]);
+  assert.deepEqual(calls.opened, [CURRENT_SHELL]);
 });
 
 test("listed GET falls back to the shell cache only when fetch rejects", async () => {
@@ -271,7 +276,7 @@ test("listed GET falls back to the shell cache only when fetch rejects", async (
     return "cached";
   };
   assert.equal(await fetchShell(events, request), "cached");
-  assert.deepEqual(calls.opened, ["aio-shell-v22"]);
+  assert.deepEqual(calls.opened, [CURRENT_SHELL]);
 
   cache.match = async () => undefined;
   await assert.rejects(fetchShell(events, request), (error) => error === offline);
