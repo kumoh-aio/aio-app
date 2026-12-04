@@ -68,7 +68,7 @@ function worker(scope = "https://example.invalid/app/", fetchResponse = () => "n
       keys: async () => ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4",
         "aio-shell-v5", "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10",
         "aio-shell-v11", "aio-shell-v12", "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "aio-shell-v16",
-        "aio-shell-v17", "aio-shell-v18", "aio-shell-v19", "unrelated"],
+        "aio-shell-v17", "aio-shell-v18", "aio-shell-v19", "aio-shell-v017", "unrelated"],
       delete: async (name) => calls.deleted.push(name) },
     fetch: async (request, options) => {
       calls.fetched.push({ request, cache: options?.cache });
@@ -133,7 +133,7 @@ test("precache files exist or are generated icons", async () => {
   }
 });
 
-test("activate removes only v0 through v17 app caches and preserves v18, newer v19 and unrelated caches", async () => {
+test("activate removes only v0 through v17 app caches and preserves v18, newer v19, v017 and unrelated caches", async () => {
   const { events, calls } = worker();
   let pending;
   events.install({ waitUntil: (promise) => { pending = promise; } });
@@ -147,7 +147,7 @@ test("activate removes only v0 through v17 app caches and preserves v18, newer v
     ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4", "aio-shell-v5",
       "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10", "aio-shell-v11", "aio-shell-v12",
       "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "aio-shell-v16", "aio-shell-v17"]);
-  for (const kept of ["aio-shell-v18", "aio-shell-v19", "unrelated"]) {
+  for (const kept of ["aio-shell-v18", "aio-shell-v19", "aio-shell-v017", "unrelated"]) {
     assert.ok(!calls.deleted.includes(kept), `${kept} is preserved`);
   }
   assert.equal(calls.claimed, 1);
