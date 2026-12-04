@@ -2162,7 +2162,13 @@ test("선택 표시: 설계 문서의 상태 표와 색 표는 CSS와 같고 지
 
   // 음각양각은 경계를 투명하게 바꾸므로 '그림자만 바꾼다'는 설명은 틀리다. 경계 3:1은 평면에만 적용한다고 적는다.
   assert.match(section, /글자 대비 4\.5:1은 두 효과 모두에 적용하고, 강조색 경계 대비 3:1은 경계가 보이는 평면에만 적용한다/, "효과별 대비 기준");
-  for (const gone of ["mode-deep", ":has(", "노랑", "깊이 생각 글자", "첫 선택 때", "경계 --color-text,", "그림자만 바꾸고"]) {
+  // ready의 전환 목록에는 border-color도 있어 색 모드만 바꿔도 경계색이 전환된다. '다른 버튼을 고를 때만 전환'은 좌표에 한정해 적는다.
+  const readyTransition = indicatorCss().rule('.mode-group[data-indicator="ready"]::before').match(/transition:\s*([^;]+);/)?.[1] ?? "";
+  if (/border-color/.test(readyTransition)) {
+    assert.match(section, /좌표\(`left`·`right`\) 전환은 `ready`에서 다른 버튼을 고를 때만/, "좌표 전환 시점");
+    assert.match(section, /색 모드\(라이트·다크\)를 바꾸면 평면 표식 경계색도/, "색 모드 전환 때 경계색 전환");
+  }
+  for (const gone of ["mode-deep", ":has(", "노랑", "깊이 생각 글자", "첫 선택 때", "경계 --color-text,", "그림자만 바꾸고", "전환은 `ready`에서 다른 버튼을 고를 때만 건다"]) {
     assert.ok(!section.includes(gone), `지운 설명: ${gone}`);
   }
   assert.doesNotMatch(section, /^\|[^|\n]*`--color-text`[^|\n]*\|/m, "깊이 생각 --color-text 행");

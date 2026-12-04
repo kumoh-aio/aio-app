@@ -325,7 +325,7 @@ Google Stitch로 만든 시안을 기준으로 한다. 내보낸 원본(HTML·�
 - 표식은 컨테이너의 `::before` 하나다. `pointer-events: none`, `z-index: -1`이고 세그먼트는 `isolation: isolate`로 표식이 바탕 밑으로 빠지지 않게 한다.
 - `.mode-group`은 `position: relative`다. 아래 탭은 고정된 `.tab-bar`(`position: fixed`, `z-index: 3`) 안에서 표식을 그린다. fixed도 relative처럼 절대 위치 `::before`의 기준 상자(padding 상자)이고 쌓임 맥락을 만들므로, 좌표 계약과 `z-index: -1` 표식이 그대로 동작한다. 래퍼 요소는 두지 않는다. `.tab-bar`를 relative로 덮으면 탭 막대가 본문 끝으로 밀려나므로 그렇게 하지 않는다.
 - 세그먼트 표식 색은 두 모드가 같다. 모드용 속성이나 모드별 색 규칙을 두지 않는다.
-- `selection-indicator.mjs`는 처음 제대로 잴 때(마운트, 다시 보일 때)와 레이아웃이 바뀌어 다시 맞출 때 `instant`를 걸고 좌표를 적는다. 이어서 `getComputedStyle(컨테이너, "::before")`를 읽어 전환 없는 좌표를 확정하고, 같은 호출에서 `ready`로 바꾼다. 브라우저는 `instant`를 화면에 그리지 않으므로 사용자는 처음부터 `ready` 표식을 본다. 전환은 `ready`에서 다른 버튼을 고를 때만 건다.
+- `selection-indicator.mjs`는 처음 제대로 잴 때(마운트, 다시 보일 때)와 레이아웃이 바뀌어 다시 맞출 때 `instant`를 걸고 좌표를 적는다. 이어서 `getComputedStyle(컨테이너, "::before")`를 읽어 전환 없는 좌표를 확정하고, 같은 호출에서 `ready`로 바꾼다. 브라우저는 `instant`를 화면에 그리지 않으므로 사용자는 처음부터 `ready` 표식을 본다. 좌표(`left`·`right`) 전환은 `ready`에서 다른 버튼을 고를 때만 일어난다. 전환 목록의 `border-color`는 `ready`인 동안 늘 걸려 있어서, 선택을 그대로 둔 채 색 모드(라이트·다크)를 바꾸면 평면 표식 경계색도 같은 시간 동안 바뀐다.
 
 ### 시간과 곡선
 
