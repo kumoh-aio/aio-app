@@ -17,6 +17,9 @@
   --color-success: #0F7A43;
   --color-warn: #9A5B00;
   --color-error: #C62F2F;
+  --grad-short-fill: var(--color-yellow);
+  --grad-short-border: var(--color-warn);
+  --grad-short-ink: var(--color-navy);
   --color-cal-weekend: #DCE5F0;
   --color-cal-enroll-bg: #D8E8F5;
   --color-cal-enroll-ink: var(--color-school-blue);
@@ -89,6 +92,9 @@
   --color-success: #4ADE80;
   --color-warn: #FBBF24;
   --color-error: #F87171;
+  --grad-short-fill: var(--color-school-blue);
+  --grad-short-border: var(--color-school-blue);
+  --grad-short-ink: var(--color-on-accent);
   --color-border: #3F4354;
   --ask-background: #1D4E89;
   --ask-input-background: #12335C;
@@ -135,6 +141,9 @@
     --color-success: #4ADE80;
     --color-warn: #FBBF24;
     --color-error: #F87171;
+    --grad-short-fill: var(--color-school-blue);
+    --grad-short-border: var(--color-school-blue);
+    --grad-short-ink: var(--color-on-accent);
     --color-border: #3F4354;
     --ask-background: #1D4E89;
     --ask-input-background: #12335C;
@@ -1264,9 +1273,9 @@ html[data-theme="neumorphic"] .grad-ring-track {
 }
 
 .grad-badge[data-status="short"] {
-  background: var(--color-yellow);
-  border-color: var(--color-yellow);
-  color: var(--color-navy);
+  background: var(--grad-short-fill);
+  border-color: var(--grad-short-border);
+  color: var(--grad-short-ink);
 }
 
 .grad-badge[data-status="needs_check"] {
@@ -1839,7 +1848,6 @@ html[data-theme="neumorphic"] :is(
   .chat-select,
   [data-demo-form] select,
   .calendar-controls select,
-  .calendar-viewswitch button[aria-pressed="true"],
   .mode-group:not([data-indicator="ready"]) .mode-button[aria-pressed="true"],
   .appearance-option:has(input:checked),
   .tab-bar:not([data-indicator="ready"]) .tab[aria-current="page"]
@@ -1902,10 +1910,6 @@ html[data-theme="neumorphic"] .calendar-day.is-weekend {
   background: transparent;
 }
 
-html[data-theme="neumorphic"] .calendar-day.is-selected {
-  box-shadow: var(--shadow-recessed);
-}
-
 html[data-theme="neumorphic"] .calendar-day.is-selected > :first-child:not(.calendar-dots, .calendar-more) {
   color: var(--color-school-blue);
   font-weight: 700;
@@ -1932,6 +1936,11 @@ html[data-theme="neumorphic"] :is(
   .turn-action:where(:enabled), .version-step:where(:enabled), .release-update .release-update-later
 ):where(:not(.chat-send):not(:disabled):not([aria-disabled="true"])):active {
   box-shadow: var(--shadow-recessed);
+}
+
+html[data-theme="neumorphic"] .calendar-day.is-selected,
+html[data-theme="neumorphic"] .calendar-viewswitch button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--color-school-blue), var(--shadow-recessed);
 }
 
 html[data-theme="neumorphic"] .theme-toggle:where(:not(:disabled):not([aria-disabled="true"])):active::before {

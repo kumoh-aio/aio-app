@@ -12,6 +12,10 @@ const effects = ["neumorphic", "basic"];
 const lightBg = "#EEF1F6";
 const darkBg = "#20232E";
 const media = (scheme) => `(prefers-color-scheme: ${scheme})`;
+const neumorphic = 'html[data-theme="neumorphic"]';
+const pressedCalendarView = '.calendar-viewswitch button[aria-pressed="true"]';
+const recessedCalendarSelection = `${neumorphic} .calendar-day.is-selected,\n${neumorphic} ${pressedCalendarView}`;
+const calendarSelectionShadow = /box-shadow:\s*inset 0 0 0 2px var\(--color-school-blue\),\s*var\(--shadow-recessed\);/;
 
 test("생각 과정 요약 줄이 화면 효과에 맞는 경계와 펼침 화살표를 표시한다", () => {
   const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -101,15 +105,15 @@ test("일정 평면 보기 전환의 공유 경계는 선택과 관계없이 목
 
   const effect = 'html[data-theme="neumorphic"]';
   assert.match(rule(effect), /--border-control:\s*0;/);
-  const recessed = rules.find(([, selector]) => selector.trim().startsWith(`${effect} :is(`) &&
-    selector.includes(selected + ","));
   const raised = rules.find(([, selector]) => selector.trim().startsWith(`${effect} :is(`) &&
     selector.includes(`${group} button,`));
-  assert.ok(recessed, "음각양각에서 선택한 보기 버튼");
   assert.ok(raised, "음각양각 보기 버튼의 기본 모습");
-  assert.match(recessed[2], /box-shadow:\s*var\(--shadow-recessed\);/);
+  assert.match(rule(recessedCalendarSelection), calendarSelectionShadow);
   assert.match(raised[2], /box-shadow:\s*var\(--shadow-raised\);/);
   assert.match(raised[2], /\bborder-color:\s*transparent;/);
+  const active = rules.find(([, selector]) => selector.includes(group + " button,") && selector.trim().endsWith(":active"));
+  const selection = rules.find(([, selector]) => selector.trim() === recessedCalendarSelection);
+  assert.ok(active && selection && active.index < selection.index, "누르는 동안에도 선택 강조선이 남는다");
 });
 
 function element(attrs = {}) {
@@ -480,7 +484,6 @@ test("오늘 원은 숫자에 두고 모드별 선택 그림자는 칸 전체에
   const { css, rule } = indicatorCss();
   const cell = ".calendar-day";
   const number = " > :first-child:not(.calendar-dots, .calendar-more)";
-  const neumorphic = 'html[data-theme="neumorphic"] ';
   const today = `${cell}.is-today${number}`;
   const selected = `${cell}.is-selected`;
 
@@ -488,7 +491,7 @@ test("오늘 원은 숫자에 두고 모드별 선택 그림자는 칸 전체에
   assert.match(rule(today), /color:\s*var\(--color-school-blue\);/);
   assert.match(rule(today), /box-shadow:\s*inset 0 0 0 1px var\(--color-school-blue\);/);
   assert.match(rule(selected), /box-shadow:\s*inset 0 0 0 2px var\(--color-school-blue\);/);
-  assert.match(rule(neumorphic + selected), /box-shadow:\s*var\(--shadow-recessed\);/);
+  assert.match(rule(recessedCalendarSelection), calendarSelectionShadow);
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (selector.includes(`${cell}.is-today`)) assert.equal(selector.trim(), today);
     if (selector.includes(selected) && selector.includes(">")) {
@@ -499,12 +502,12 @@ test("오늘 원은 숫자에 두고 모드별 선택 그림자는 칸 전체에
 
 test("달력 와이어프레임은 화면 폭과 입체 효과별로 오늘과 선택을 따로 표시한다", () => {
   const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8");
-  assert.match(design, /두 모드 모두 오늘[^\n]*날짜 숫자에 1px 강조색 안쪽 원/);
+  assert.match(design, /두 효과 모두 오늘[^\n]*날짜 숫자에 1px 강조색 안쪽 원/);
   for (const width of ["넓은 화면", "좁은 화면"]) {
     const section = design.split(/\r?\n(?=### )/).find((part) => part.startsWith(`### ${width} (`)) ?? "";
     const wireframe = section.match(/```text([\s\S]*?)```/)?.[1] ?? "";
     assert.match(wireframe, /평면[^\n]*격자선[^\n]*주말 배경[^\n]*2px 안쪽 선/);
-    assert.match(wireframe, /음각양각[^\n]*볼록한 달력 면[^\n]*오목한 선택 칸/);
+    assert.match(wireframe, /음각양각[^\n]*볼록한 달력 면[^\n]*오목한 선택 칸[^\n]*2px 안쪽 선/);
     const [flat, raised] = wireframe.split("음각양각");
     assert.match(flat, /\[8\] 선택만, \(10\) 오늘만/);
     assert.match(flat, /\[\(10\)\] 오늘\+선택/);
@@ -525,35 +528,40 @@ test("달력은 320px과 375px에서 두 색·두 입체 효과 모두 44px 이�
   assert.equal(gap, 16);
   assert.equal(touch, 44);
   assert.match(rule(".app-main"), /padding:\s*var\(--gap\) var\(--gap\) /);
-  assert.match(rule(".calendar-week"), /grid-template-columns:\s*repeat\(7, minmax\(var\(--touch\), 1fr\)\)/);
+  const columns = Number(rule(".calendar-week")
+    .match(/grid-template-columns:\s*repeat\((\d+), minmax\(var\(--touch\), 1fr\)\)/)?.[1]);
+  assert.equal(columns, 7);
   assert.doesNotMatch(rule(".calendar-week"), /\b(?:column-)?gap:/);
   assert.match(month, /margin-inline:\s*min\(0px, calc\(\(100% - 7 \* var\(--touch\) - 2px\) \/ 2\)\);/);
   assert.equal(flatBorder * 2, 2);
   assert.match(rule(effect + " .calendar-month"), /border-width:\s*0;/);
   assert.doesNotMatch(css, /@media \(max-width: 380px\)\s*\{[^{}]*\.calendar-month/);
+  const narrow = css.match(/@media \(max-width: 600px\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/)?.[1] ?? "";
+  const heightExtra = Number(narrow.match(/\.calendar-day\s*\{[^}]*min-height:\s*calc\(var\(--touch\) \+ (\d+)px\)/)?.[1]);
+  assert.ok(touch + heightExtra >= 44);
   for (const viewport of [320, 375]) {
     for (const color of ["light", "dark"]) {
       for (const theme of effects) {
         const label = [viewport, color, theme].join(" / ");
         const allowance = viewport - 2 * gap;
-        const margin = Math.min(0, (allowance - 7 * touch - 2) / 2);
+        const margin = Math.min(0, (allowance - columns * touch - 2) / 2);
         const inset = gap + margin;
         const border = theme === "basic" ? flatBorder : 0;
         assert.equal(inset, viewport === 375 ? 16 : 5, label);
-        assert.ok(inset >= 0 && (viewport - 2 * inset - 2 * border) / 7 >= touch, label);
+        assert.ok(inset >= 0 && (viewport - 2 * inset - 2 * border) / columns >= touch, label);
       }
     }
   }
 });
 
-test("음각양각 달력은 선과 주말 채움을 지우고 고른 날을 둥글고 오목하게 표시한다", () => {
+test("음각양각 달력은 격자선과 주말 채움을 지우고 고른 날에 오목 그림자와 강조선을 둔다", () => {
   const { css, rule } = indicatorCss();
   const effect = 'html[data-theme="neumorphic"]';
   assert.match(css, /html\[data-theme="neumorphic"\] \.calendar-week \+ \.calendar-week,\s*html\[data-theme="neumorphic"\] \.calendar-day,\s*html\[data-theme="neumorphic"\] \.calendar-week > \[role="columnheader"\] \+ \[role="columnheader"\]\s*\{\s*border-width:\s*0;/);
   assert.match(rule(effect + " .calendar-day.is-weekend"), /background:\s*transparent;/);
   assert.match(rule(effect + " .calendar-day"), /border-radius:\s*var\(--radius-control\);/);
   assert.match(css, /--radius-control:\s*[1-9]\d*px;/);
-  assert.match(rule(effect + " .calendar-day.is-selected"), /box-shadow:\s*var\(--shadow-recessed\);/);
+  assert.match(rule(recessedCalendarSelection), calendarSelectionShadow);
   assert.match(css, /--shadow-recessed:\s*inset /);
   assert.match(css, /--focus-width:\s*2px;/);
   assert.match(rule(":focus-visible"), /outline:\s*var\(--focus-width\) solid var\(--focus-color\);/);
@@ -658,15 +666,80 @@ test("날짜 칸 규칙에 색 전환이 없다", () => {
   }
 });
 
-test("두 입체 모드의 라이트·다크에서 주말 날짜 글자 대비가 4.5:1 이상이다", () => {
-  const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
-  const value = (selector, property) => {
-    const rule = rules.find(([, name]) => name.trim() === selector);
-    assert.ok(rule, selector);
-    const declarations = [...rule[2].matchAll(new RegExp(`(?<=^|;)\\s*(?:${property})\\s*:\\s*([^;]+)`, "g"))];
+function contrastRules() {
+  const { rule } = indicatorCss();
+  return (selector, property) => {
+    const declarations = [...rule(selector).matchAll(new RegExp("^\\s*(?:" + property + ")\\s*:\\s*([^;]+);", "gm"))];
     return declarations.at(-1)?.[1].trim();
   };
+}
+
+test("졸업 배지 세 상태의 글자와 필수 경계에 실제 팔레트 대비를 적용한다", () => {
+  const value = contrastRules();
+  const badge = ".grad-badge";
+  const cardFace = value(".card", "background");
+  const badgeFace = value(badge, "background");
+  const { rule } = indicatorCss();
+  assert.match(rule(badge), /border:\s*1px solid /);
+  assert.match(rule(badge + '[data-status="needs_check"]'), /border-style:\s*dashed;/);
+  for (const [mode, resolve] of palettes()) {
+    for (const status of ["met", "short", "needs_check"]) {
+      const label = mode + " / " + status;
+      const state = badge + '[data-status="' + status + '"]';
+      const face = resolve(value(state, "background") ?? badgeFace);
+      const border = resolve(value(state, "border-color"));
+      assertContrast(resolve(value(state, "color")), face, 4.5, label + " 글자");
+      assertContrast(border, resolve(cardFace), 3, label + " 바깥 경계");
+      // 다크의 부족 배지는 강조색 면 자체가 바깥 면과 맞닿아 경계를 이룬다.
+      if (status !== "short" || mode === "light") assertContrast(border, face, 3, label + " 안쪽 경계");
+      if (status === "short") {
+        assert.equal(face, mode === "light" ? "#FFD100" : "#F2C14E", label);
+        assert.equal(border, mode === "light" ? "#9A5B00" : "#F2C14E", label);
+        assert.equal(resolve(value(state, "color")), mode === "light" ? "#0A2540" : "#20232E", label);
+      }
+    }
+  }
+});
+
+test("졸업·일정 입력과 일정 보기·더보기 선택 표시는 인접 면과 대비를 지킨다", () => {
+  const value = contrastRules();
+  const formControl = "[data-demo-form] :is(select, button),\n.calendar-controls select";
+  const calendarButton = ".calendar-viewswitch button,\n.calendar-nav button";
+  const option = ".appearance-option";
+  const checked = option + ":has(input:checked)";
+  const focused = option + ":has(input:focus-visible)";
+  assert.equal(value(formControl, "border"), "var(--border-control)");
+  assert.equal(value(neumorphic, "--border-control"), "0");
+  const selectBorder = value(":root", "--border-control")?.match(/^1px solid (\S+)$/)?.[1];
+  const calendarEdge = value(pressedCalendarView + " + button", "border-left-color");
+  const calendarLine = value(recessedCalendarSelection, "box-shadow")?.match(/^inset 0 0 0 2px ([^,\s]+)/)?.[1];
+  const focus = value(focused, "outline")?.match(/^var\(--focus-width\) solid (\S+)$/)?.[1];
+  for (const [mode, resolve] of palettes()) {
+    const selectFace = resolve(value(formControl, "background"));
+    const calendarFace = resolve(value(pressedCalendarView, "background"));
+    const optionFace = resolve(value(checked, "background"));
+    const cardFace = resolve(value(".card", "background"));
+    const paper = resolve(value("body", "background"));
+    const controlFace = resolve(value(calendarButton, "background"));
+    assertContrast(resolve(value(formControl, "color")), selectFace, 4.5, mode + " 입력 글자");
+    assertContrast(resolve(value(pressedCalendarView, "color")), calendarFace, 4.5, mode + " 고른 보기 글자");
+    assertContrast(resolve(value(checked, "color")), optionFace, 4.5, mode + " 고른 설정 글자");
+    for (const face of [selectFace, cardFace, paper]) {
+      assertContrast(resolve(selectBorder), face, 3, mode + " 평면 입력 경계");
+    }
+    assertContrast(resolve(value(pressedCalendarView, "border-color")), calendarFace, 3, mode + " 고른 보기 경계");
+    for (const face of [calendarFace, controlFace]) {
+      assertContrast(resolve(calendarEdge), face, 3, mode + " 보기 전환 공유 경계");
+    }
+    assertContrast(resolve(calendarLine), calendarFace, 3, mode + " 음각양각 고른 보기 선");
+    assertContrast(resolve(value(checked, "border-color")), optionFace, 3, mode + " 고른 설정 경계");
+    assertContrast(resolve(value(option + " input", "accent-color")), optionFace, 3, mode + " 라디오 강조 표시");
+    assertContrast(resolve(focus), cardFace, 3, mode + " 설정 키보드 포커스");
+  }
+});
+
+test("라이트·명시적 다크·시스템 다크에서 날짜 글자와 오늘·선택 표시가 대비를 지킨다", () => {
+  const value = contrastRules();
   const date = ".calendar-day";
   const weekend = date + ".is-weekend";
   const selected = date + ".is-selected";
@@ -678,21 +751,31 @@ test("두 입체 모드의 라이트·다크에서 주말 날짜 글자 대비�
   const outside = value(date + ".is-outside", "color");
   const todayNumber = date + ".is-today" + number;
   const today = value(todayNumber, "color");
-  for (const [mode, resolve] of palettes().filter(([mode]) => mode !== "system")) {
-    for (const [theme, background, selectedInk, boardFace] of [
-      ["basic", backgroundOf(weekend), value(selected, "color") ?? normal, board],
+  const todayLine = value(todayNumber, "box-shadow")?.match(/^inset 0 0 0 1px (\S+)$/)?.[1];
+  for (const [mode, resolve] of palettes()) {
+    for (const [theme, weekendFace, selectedInk, boardFace, selection] of [
+      ["basic", backgroundOf(weekend), value(selected, "color") ?? normal, board, selected],
       ["neumorphic", backgroundOf(effect + " " + weekend),
         value(effect + " " + selected + number, "color"),
-        backgroundOf(effect + " .calendar-month") ?? value(effect, "--surface-card") ?? board],
+        backgroundOf(effect + " .calendar-month") ?? value(effect, "--surface-card") ?? board,
+        recessedCalendarSelection],
     ]) {
-      for (const [state, ink, fill] of [
-        ["normal", normal, background],
-        ["outside", outside, backgroundOf(date + ".is-outside") ?? background],
-        ["today", today, backgroundOf(todayNumber) ?? background],
-        ["selected", selectedInk, backgroundOf(selected) ?? background],
-      ]) {
-        const face = fill === "transparent" ? boardFace : fill;
-        assertContrast(resolve(ink), resolve(face), 4.5, `${mode} ${theme} weekend ${state}`);
+      const selectionLine = value(selection, "box-shadow")?.match(/^inset 0 0 0 2px ([^,\s]+)/)?.[1];
+      for (const [day, rawFace] of [["weekday", boardFace], ["weekend", weekendFace]]) {
+        const face = rawFace === "transparent" ? boardFace : rawFace;
+        const label = [mode, theme, day].join(" / ");
+        const selectedFace = backgroundOf(selection) ?? face;
+        const todayFace = backgroundOf(todayNumber) ?? selectedFace;
+        for (const [state, ink, fill] of [
+          ["normal", normal, face],
+          ["outside", outside, backgroundOf(date + ".is-outside") ?? face],
+          ["today", today, todayFace],
+          ["selected", selectedInk, selectedFace],
+        ]) {
+          assertContrast(resolve(ink), resolve(fill), 4.5, label + " " + state);
+        }
+        assertContrast(resolve(todayLine), resolve(todayFace), 3, label + " 오늘 표시");
+        assertContrast(resolve(selectionLine), resolve(selectedFace), 3, label + " 선택 표시");
       }
     }
   }
@@ -1080,7 +1163,6 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   const recessed = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\)\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/)?.[1] ?? "";
   const recessedList = cssSplitTop(recessed, ",");
   for (const selector of [
-    '.calendar-viewswitch button[aria-pressed="true"]',
     ".calendar-controls select",
     ".appearance-option:has(input:checked)",
     '.mode-group:not([data-indicator="ready"]) .mode-button[aria-pressed="true"]',
@@ -1090,7 +1172,8 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   const specificity = (list) => selectorSpecificity(parseComplex(
     'html[data-theme="neumorphic"] :is(' + list + ')',
   ));
-  assert.ok(specificity(recessed) > specificity(raised), "선택한 보기 버튼은 볼록보다 오목 규칙의 특이도가 높다");
+  assert.ok(specificity(pressedCalendarView) > specificity(raised),
+    "선택한 보기 버튼은 볼록보다 오목 규칙의 특이도가 높다");
   assert.match(rule('html[data-theme="neumorphic"] .chat-form-row'), /box-shadow:\s*var\(--shadow-recessed\)/);
   // 입력칸도 오목이다. 채팅 입력칸은 .ask-input을 함께 달아 --shadow-input(음각양각에서 오목)을 받고,
   // 그 그림자를 다른 값으로 덮는 규칙이 없어야 한다.
@@ -1115,7 +1198,7 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.match(rule("[data-demo-form] [data-demo-status]"), /flex-basis:\s*100%/);
   assert.match(css, /html\[data-theme="neumorphic"\] :is\(\s*\.chat-select,\s*\[data-demo-form\] select,/, "선택 상자는 오목 목록에 있다");
   // 일정: 고른 날은 오목, 달력 판은 볼록이다. 여러 날 막대 외곽선과 분류 점은 남는다(아래 달력 검사).
-  assert.match(rule('html[data-theme="neumorphic"] .calendar-day.is-selected'), /box-shadow:\s*var\(--shadow-recessed\)/);
+  assert.match(rule(recessedCalendarSelection), calendarSelectionShadow);
   assert.match(rule('html[data-theme="neumorphic"] .calendar-month'), /box-shadow:\s*var\(--shadow-card\)/);
   assert.match(rule(".calendar-bar"), /border:\s*1px solid var\(--cal-ink/);
   // 이 화면 규칙들은 새 색값·그라데이션·유리 효과를 쓰지 않는다.
@@ -1271,6 +1354,7 @@ test("설계 문서의 색과 입체 효과 표는 라이트·다크 CSS 토큰�
     "color-school-blue", "color-on-accent", "color-border", "color-control-border",
     "color-yellow", "color-coral", "color-success", "color-warn", "color-error",
     "color-navy", "color-sky", "color-sky-text",
+    "grad-short-fill", "grad-short-ink", "grad-short-border",
     "shadow-raised", "shadow-recessed",
   ];
   assert.deepEqual(rows.map(([, token]) => token), expected.map((token) => `--${token}`));
