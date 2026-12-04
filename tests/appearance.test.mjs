@@ -1625,18 +1625,22 @@ function modeModel(css = indicatorCss().css) {
       }),
     }));
   const customRules = rules.filter((rule) => rule.declarations.some(([prop]) => prop.startsWith("--")));
+  // 선택자 목록 중 하나라도 '알 수 없음'이면 그 선택자가 더 높은 구체성으로 적용될 수 있다(예: 포커스).
+  // 그래서 목록 안에 확실히 맞는 선택자가 있어도 '알 수 없음'으로 돌려 판정 밖 속성만 허용한다.
   const matchRule = (rule, chain, index, pseudo) => {
     let match = NO_MATCH;
     let specificity = -1;
+    let uncertain = false;
     for (const selector of rule.selectors) {
       if (selector.pseudo !== pseudo || !selector.parts.length) continue;
       const result = matchComplex(chain, index, selector.parts);
+      if (result === MAYBE_MATCH) uncertain = true;
       if (result > match || (result === match && result !== NO_MATCH && selector.specificity > specificity)) {
         match = result;
         specificity = selector.specificity;
       }
     }
-    return { match, specificity };
+    return { match: uncertain ? MAYBE_MATCH : match, specificity };
   };
   // html에 닿는 규칙의 사용자 지정 속성으로 토큰을 푼다. 기기 색 설정(os)을 변형으로 두고
   // @media (prefers-color-scheme: …)만 그 값으로 평가한다. 다른 조건으로 감싼 html 토큰은 풀 수 없으므로 실패한다.
@@ -1819,6 +1823,23 @@ function modeModel(css = indicatorCss().css) {
     assert.ok(depth < 12, `토큰이 끝없이 이어진다: ${raw}`);
     return raw.replace(/var\(--([\w-]+)(?:\s*,[^()]*)?\)/g, (whole, name) => (tokens[name] === undefined ? whole : resolveDeep(tokens[name], tokens, depth + 1)));
   };
+  // 위 기준 팔레트는 같은 CSS에서 읽으므로, 기준 블록 자체를 고치면 함께 바뀐다. 그래서 CSS와 따로 적힌
+  // docs/DESIGN.md의 색·효과 표(라이트·다크 값)를 독립 기준으로 두고, 변형마다 실제로 푼 토큰이 표와 같은지 본다.
+  const designTable = Object.fromEntries([...readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8")
+    .matchAll(/^\| [^|\r\n]+ `--([\w-]+)` \| `([^`]+)` \| `([^`]+)` \|\r?$/gm)]
+    .map(([, token, light, dark]) => [token, { light: light.toUpperCase(), dark: dark.toUpperCase() }]));
+  assert.ok(designTable["shadow-recessed"] && designTable["color-school-blue"] && designTable["color-surface"], "설계 문서 색·효과 표");
+  const assertDesignTokens = (theme) => {
+    for (const variant of variants) {
+      const chain = chainFor({ ...variant, theme, indicator: "ready", pressed: true });
+      const tokens = tokensFor(chain, variant.os);
+      const scheme = variant.colorMode === "dark" || (variant.colorMode === "system" && variant.os === "dark") ? "dark" : "light";
+      for (const [token, expected] of Object.entries(designTable)) {
+        assert.equal(resolveDeep(`var(--${token})`, tokens).toUpperCase(), expected[scheme],
+          `--${token}가 설계 문서 표와 다르다: ${theme} 앱 ${variant.colorMode} · 기기 ${variant.os}`);
+      }
+    }
+  };
 
   // 모든 변형(홈·아이오, 빠르게·깊이 생각, 방향, 색 모드)에서 같은 값이어야 하고,
   // 그 변형의 실제 토큰으로 끝까지 푼 값이 기준 팔레트로 푼 값과 같아야 한다. 이름만 맞고 값이 none이 되는 경우를 막는다.
@@ -1867,12 +1888,14 @@ function modeModel(css = indicatorCss().css) {
       });
     }
   };
-  return { value, assertVisibleChain };
+  return { value, assertVisibleChain, assertDesignTokens };
 }
 
 // 네 상태 판정. 실제 CSS에도, 메모리에서 일부러 망가뜨린 CSS에도 같은 판정을 돌린다.
 function assertModeStates(css) {
-  const { value, assertVisibleChain } = modeModel(css);
+  const { value, assertVisibleChain, assertDesignTokens } = modeModel(css);
+  // 실제 토큰이 설계 문서 색·효과 표와 같아야 아래의 var() 이름 비교가 실제 색·그림자를 뜻한다.
+  for (const theme of ["flat", "neu"]) assertDesignTokens(theme);
   const flatInstant = { theme: "flat", indicator: "instant" };
   const flatReady = { theme: "flat", indicator: "ready" };
   const neuInstant = { theme: "neu", indicator: "instant" };
@@ -1916,6 +1939,11 @@ function assertModeStates(css) {
     assert.equal(value(state, "before", "bottom"), "3px");
     assert.equal(value(state, "before", "left"), "var(--indicator-left, 0px)");
     assert.equal(value(state, "before", "right"), "var(--indicator-right, 0px)");
+    // 표식 크기는 좌표가 정한다. 최소 폭은 전환 중 사라지지 않을 만큼(24px)만 두고 다른 크기 속성은 쓰지 않는다.
+    assert.equal(value(state, "before", "min-width"), "24px", "최소 폭을 키우면 표식이 이웃 버튼까지 덮는다");
+    assert.equal(value(state, "before", "min-height"), undefined);
+    assert.equal(value(state, "before", "padding"), undefined);
+    assert.equal(value(state, "before", "box-sizing"), "border-box");
   }
   // z-index -1 표식이 그룹 바탕 위·버튼 글자 아래에 그려지려면 그룹이 쌓임 맥락을 만들어야 한다.
   for (const state of all) {
@@ -2017,6 +2045,9 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "응답 대기 중 아이오 뿌리": `${css}\n#chat-root[aria-busy="true"] .mode-group[data-indicator="ready"]::before {\n  border-style: none;\n}\n`,
     "표식에서 좌표 덮기": `${css}\n.mode-group[data-indicator="ready"]::before {\n  --indicator-left: 100vw;\n  --indicator-right: -100vw;\n}\n`,
     "고르지 않은 버튼에 오목 그림자": `${css}\n.mode-group button[aria-pressed="false"] {\n  box-shadow: var(--shadow-recessed);\n}\n`,
+    "음각양각 블록에서 그림자 토큰 제거": css.replace('html[data-theme="neumorphic"] {\n', 'html[data-theme="neumorphic"] {\n  --shadow-recessed: none;\n'),
+    "목록에 섞은 포커스 선택자": `${css}\nbutton, #home-root .mode-button:focus-visible {\n  background: var(--color-surface);\n}\n`,
+    "표식 최소 폭 키우기": `${css}\n.mode-group[data-indicator="ready"]::before {\n  min-width: 200vw;\n}\n`,
     "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
   assertModeStates(css);
