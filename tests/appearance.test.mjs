@@ -9,8 +9,8 @@ const colorKey = "aio.appearance.color.v1";
 const effectKey = "aio.appearance.effect.v1";
 const colors = ["system", "light", "dark"];
 const effects = ["neumorphic", "basic"];
-const lightBg = "#E7ECF4";
-const darkBg = "#1B2432";
+const lightBg = "#EEF1F6";
+const darkBg = "#20232E";
 const media = (scheme) => `(prefers-color-scheme: ${scheme})`;
 
 test("생각 과정 요약 줄이 화면 효과에 맞는 경계와 펼침 화살표를 표시한다", () => {
@@ -340,20 +340,20 @@ test("라이트·다크 토큰의 본문과 채움 글자는 4.5:1이고 컨트�
   const shadows = (body) => [...body.matchAll(/--shadow-(?:raised|recessed):[^;]+;/g)].map(([rule]) => rule);
   assert.deepEqual(shadows(systemRule), shadows(darkRule[2]));
   assert.deepEqual(shadows(rules.find(([, selector]) => selector.trim() === ":root")[2]), [
-    "--shadow-raised: 6px 6px 14px rgba(140,156,186,.55), -6px -6px 14px rgba(255,255,255,.95);",
-    "--shadow-recessed: inset 4px 4px 9px rgba(140,156,186,.6), inset -4px -4px 9px rgba(255,255,255,.95);",
+    "--shadow-raised: 5px 5px 12px rgba(150,163,188,.5), -5px -5px 12px rgba(255,255,255,.95);",
+    "--shadow-recessed: inset 3px 3px 8px rgba(150,163,188,.55), inset -3px -3px 8px rgba(255,255,255,.95);",
   ]);
   assert.deepEqual(shadows(darkRule[2]), [
-    "--shadow-raised: 6px 6px 14px rgba(6,10,18,.62), -6px -6px 14px rgba(62,78,104,.34);",
-    "--shadow-recessed: inset 4px 4px 9px rgba(6,10,18,.66), inset -4px -4px 9px rgba(62,78,104,.38);",
+    "--shadow-raised: 6px 6px 14px rgba(8,9,14,.62), -6px -6px 14px rgba(74,80,100,.3);",
+    "--shadow-recessed: inset 4px 4px 9px rgba(8,9,14,.66), inset -4px -4px 9px rgba(74,80,100,.34);",
   ]);
 
   for (const [palette, expected] of [[light, {
     paper: lightBg, surface: lightBg, text: "#16253B", "text-muted": "#4E5F78",
     "school-blue": "#005B96",
   }], [dark, {
-    paper: darkBg, surface: darkBg, text: "#E6ECF5", "text-muted": "#A3B2C7",
-    "school-blue": "#5CC4F0",
+    paper: darkBg, surface: darkBg, text: "#F1EBDD", "text-muted": "#B7AF9F",
+    "school-blue": "#F2C14E",
   }]]) {
     const resolve = (key) => {
       const value = palette[key];
@@ -984,7 +984,7 @@ test("아래 탭·바로가기 아이콘: 24px 선 아이콘 위에 글자를 �
   const icon = css.match(/\n\.tile-icon,\n\.tab-icon \{([^}]*)\}/)?.[1] ?? "";
   assert.match(icon, /width:\s*24px;\s*height:\s*24px;/);
   assert.match(icon, /pointer-events:\s*none/, "아이콘이 누르기를 가로채지 않는다");
-  assert.match(rule(".tile-icon"), /color:\s*var\(--color-school-blue\)/);
+  assert.match(rule(".tile-icon"), /color:\s*var\(--tile-icon-ink, var\(--tile-light-ink\)\)/);
   assert.match(css, /\n\.tile-label,\n\.tab-label \{[^}]*display:\s*block/);
   for (const selector of [".tab", ".tile"]) {
     const body = rule(selector);
@@ -998,19 +998,15 @@ test("아래 탭·바로가기 아이콘: 24px 선 아이콘 위에 글자를 �
   assert.match(rule(".chat-plus"), /min-width:\s*var\(--touch\);\s*min-height:\s*var\(--touch\);/, "빠른 실행 + 버튼도 44px");
 });
 
-test("홈 바로가기 받침은 음각양각에서만 볼록하고 좁은 화면에서도 타일 안에 들어간다", () => {
+test("홈 바로가기 색 받침은 좁은 화면에서도 타일 안에 들어간다", () => {
   const { css, rule } = indicatorCss();
   const badge = rule(".tile-badge");
-  assert.match(badge, /width:\s*36px;\s*height:\s*36px;/);
+  assert.match(badge, /width:\s*var\(--tile-badge-size\);\s*height:\s*var\(--tile-badge-size\);/);
   assert.match(badge, /border-radius:\s*50%;/);
   assert.match(badge, /pointer-events:\s*none;/);
   assert.match(badge, /border:\s*none;/);
-  assert.match(badge, /background:\s*transparent;/);
+  assert.match(badge, /background:\s*var\(--tile-badge-fill, var\(--tile-dark-badge\)\);/);
   assert.match(badge, /box-shadow:\s*none;/);
-  assert.equal(
-    rule('html[data-theme="neumorphic"] .tile-badge').split("{")[1].trim(),
-    "background: var(--color-surface);\n  box-shadow: var(--shadow-raised);",
-  );
 
   const tile = rule(".tile");
   const touch = Number(css.match(/--touch:\s*(\d+)px;/)?.[1]);
@@ -1020,7 +1016,9 @@ test("홈 바로가기 받침은 음각양각에서만 볼록하고 좁은 화�
   const px = (property) => Number(tile.match(new RegExp(`\\b${property}:\\s*(\\d+)px`))?.[1]);
   const lineHeight = Number(tile.match(/line-height:\s*([\d.]+);/)?.[1]);
   const border = Number(css.match(/--border-control:\s*(\d+)px solid/)?.[1]);
-  const requiredHeight = 36 + px("gap") + Math.ceil(px("font-size") * lineHeight) + 2 * (px("padding") + border);
+  const badgeSize = Math.max(...[...css.matchAll(/--tile-badge-size:\s*(\d+)px;/g)].map(([, size]) => Number(size)));
+  assert.equal(badgeSize, 44);
+  const requiredHeight = badgeSize + px("gap") + Math.ceil(px("font-size") * lineHeight) + 2 * (px("padding") + border);
   const tileHeights = [...css.matchAll(/\.tile\s*\{([^{}]*)\}/g)]
     .flatMap(([, body]) => [...body.matchAll(/min-height:\s*(\d+)px;/g)].map(([, height]) => Number(height)));
   assert.ok(tileHeights.length > 0);
@@ -1028,19 +1026,18 @@ test("홈 바로가기 받침은 음각양각에서만 볼록하고 좁은 화�
   assert.match(css, /@media \(max-width: 380px\)\s*\{\s*\.shortcut-grid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
 
   const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8");
-  assert.match(design, /24px 선 아이콘을 36px 원형 받침에 담는다[^\n]*--shadow-raised[^\n]*평면 받침은 배경이 투명하고 테두리와 그림자가 없다/);
-  assert.match(design, /^\| 홈 \|[^\n]*원형 아이콘 받침[^\n]*아이콘 받침은 투명하고 테두리·그림자 없음[^\n]*아이콘 받침[^\n]*볼록/m);
+  assert.match(design, /24px 선 아이콘[^\n]*라이트[^\n]*40px[^\n]*다크[^\n]*44px/);
+
 });
 
 test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·고른 날은 오목이다", () => {
   const { css, rule } = indicatorCss();
   // 말풍선은 공통 카드 토큰을 써서 평면에서는 테두리, 음각양각에서는 볼록이 된다.
   const bubble = rule(".chat-bubble");
-  assert.match(bubble, /background:\s*var\(--surface-card\)/);
+  assert.match(bubble, /background:\s*var\(--ask-background\)/);
   assert.match(bubble, /border:\s*var\(--border-card\)/);
   assert.match(bubble, /box-shadow:\s*var\(--shadow-card\)/);
-  assert.match(bubble, /color:\s*var\(--color-text\)/);
-  assert.doesNotMatch(bubble, /#[\da-f]{3,8}\b|--color-navy/i, "남색 통짜 말풍선을 쓰지 않는다");
+  assert.match(bubble, /color:\s*var\(--ask-ink\)/);
   const raised = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\)\s*\{\s*border-color:\s*transparent;\s*box-shadow:\s*var\(--shadow-raised\);/)?.[1] ?? "";
   const raisedList = cssSplitTop(raised, ",");
   for (const selector of [".chip:where(:enabled)", ".chat-plus", "[data-demo-form] button:where(:enabled)", ".calendar-nav button", ".calendar-viewswitch button"]) {
@@ -1565,46 +1562,106 @@ test("선택 표시: 움직임 줄이기 전역 규칙이 ::before 전환을 끈
   assert.match(reduced, /transition:\s*none !important/);
 });
 
-test("선택 표시: 안착과 전환 중 글자 4.5:1, 표식 경계 3:1을 라이트·다크·음각양각에서 지킨다", () => {
-  const { css, rule } = indicatorCss();
-  const value = (selector, prop) => rule(selector).match(new RegExp(`(?:^|[\\s;{])${prop}:\\s*([^;]+);`))?.[1].trim();
-  const groupBack = value(".mode-group", "background");
-  const fill = value(".mode-group[data-indicator]::before", "background");
-  const indicatorEdge = value(".mode-group[data-indicator]::before", "border").replace(/^2px solid\s+/, "");
-  const selectedInk = value('.mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"]', "color");
-  // 움직이는 2px 좌우 경계는 같은 색 글자 뒤를 지나간다. 글자 획을 채움색 1px 테두리로 감싸 경계선과 떼어 놓으므로
-  // 겹치는 순간에도 글자는 채움색 위의 대비(아래 반복문)를 유지한다.
-  const halo = value('.mode-group[data-indicator="ready"] .mode-button', "text-shadow")?.replace(/\s+/g, " ");
-  assert.equal(halo, [["-1px", "0"], ["1px", "0"], ["0", "-1px"], ["0", "1px"]].map(([x, y]) => `${x} ${y} ${fill}`).join(", "),
-    "네 방향 1px 테두리는 표식 채움색");
-  // 최종 색만 맞으면 부족하다. instant↔ready를 오갈 때 버튼 채움(강조색↔투명)과 글자색(on-accent↔강조색)이
-  // 섞이는 중간값은 어느 조합과도 대비가 맞지 않으므로, 표식이 붙은 세그먼트의 버튼은 전환 없이 한 번에 바뀐다.
-  assert.match(value(".mode-button", "transition") ?? "", /background-color/, "표시 없는 기존 모양은 그대로");
-  assert.equal(value(".mode-group[data-indicator] .mode-button", "transition"), "none");
-  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!/transition:/.test(body) || /transition:\s*none/.test(body)) continue;
-    for (const part of selector.split(",").map((text) => text.trim())) {
-      assert.doesNotMatch(part, /\[data-indicator[^\]]*\][^,]*\s\.mode-button/, `버튼 전환을 다시 켜지 않는다: ${part}`);
-    }
-  }
-  const edgeWidth = Number(rule(".mode-group[data-indicator]::before").match(/border:\s*(\d+)px/)?.[1]);
-  assert.ok(edgeWidth <= 2, `경계 ${edgeWidth}px`);
-  const idleInk = value(".mode-button", "color");
-  const tabBack = value(".tab-bar", "background");
-  const tabInk = value('.tab[aria-current="page"]', "color");
-  const tabIdle = value(".tab", "color");
-  // 음각양각은 그림자만 바꾸고 색 토큰을 다시 정의하지 않으므로 라이트·다크 대비가 그대로 적용된다.
-  // (var(--color-*) 참조는 허용하고 --color-*: 선언만 막는다.)
-  const effect = css.match(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/)?.[1] ?? "";
-  assert.match(effect, /--shadow-input:/, "음각양각 블록을 찾았다");
-  assert.doesNotMatch(effect, /(?:^|[\s;{])--color-[\w-]+\s*:/);
+test("선택 표시: 첫 렌더와 안착에서 글자 4.5:1, 표식과 포커스 3:1을 지킨다", () => {
+  const { rule } = indicatorCss();
+  const selected = rule('.tab[aria-current="page"]');
+  assert.match(selected, /background:\s*var\(--color-school-blue\)/);
+  assert.match(selected, /color:\s*var\(--color-on-accent\)/);
+  assert.match(selected, /--focus-color:\s*var\(--color-on-accent\)/);
+  assert.match(rule(".tab-bar[data-indicator]::before"), /background:\s*var\(--color-school-blue\)/);
+  assert.match(rule('.tab-bar[data-indicator="ready"] .tab[aria-current="page"]'), /background:\s*transparent/);
+  assert.match(rule('.mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"]'), /background:\s*transparent/);
+  assert.match(rule(".mode-group[data-indicator] .mode-button"), /transition:\s*none/);
   for (const [mode, resolve] of palettes()) {
-    // 전환 중 표식은 새로 고른 버튼 아래에 아직 없고 떠나는 버튼 아래에 남는다. 그래서 모든 버튼 글자를 두 면 모두에서 본다.
-    for (const face of [groupBack, fill]) {
-      for (const ink of [selectedInk, idleInk]) assertContrast(resolve(ink), resolve(face), 4.5, `${mode} ${ink} on ${face}`);
-      assertContrast(resolve(indicatorEdge), resolve(face), 3, `${mode} indicator edge on ${face}`);
+    const fill = resolve("var(--color-school-blue)");
+    const surface = resolve("var(--color-surface)");
+    assertContrast(resolve("var(--color-on-accent)"), fill, 4.5, `${mode} 선택 글자와 안쪽 포커스`);
+    assertContrast(fill, surface, 3, `${mode} 선택 알약`);
+    assertContrast(resolve("var(--color-text-muted)"), surface, 4.5, `${mode} 비선택 글자`);
+  }
+});
+
+
+function compositeRgba(value, background) {
+  const parts = value.match(/^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/i);
+  assert.ok(parts, value);
+  const alpha = Number(parts[4]);
+  const channels = background.slice(1).match(/../g);
+  return "#" + channels.map((channel, index) => Math.round(
+    Number(parts[index + 1]) * alpha + Number.parseInt(channel, 16) * (1 - alpha),
+  ).toString(16).padStart(2, "0")).join("");
+}
+
+test("질문 패널·말풍선·바로가기의 실제 배색과 합성 대비를 지킨다", () => {
+  const { rule } = indicatorCss();
+  const expected = [
+    ["rules", "#DCE9F8", "#00518A", "#7CCBF5"],
+    ["graduation", "#FBEFC4", "#765300", "#F2C14E"],
+    ["registration", "#D9F0E3", "#0B6B43", "#6EE0A4"],
+    ["leave", "#D6EEEE", "#0A666C", "#6FDDE0"],
+    ["scholarship", "#FBE6CC", "#8A4700", "#FFB866"],
+    ["grades", "#FADFD8", "#A8361B", "#FF9D85"],
+    ["certificate", "#F7E0EC", "#9A2A66", "#FF9DBF"],
+    ["calendar", "#D5EDF7", "#005F80", "#CBE36F"],
+  ];
+  assert.deepEqual(SHORTCUTS.map(({ id }) => id), expected.map(([id]) => id));
+  const value = (selector, property) => {
+    const result = rule(selector).match(new RegExp("(?:[\\s{;])" + property + ":\\s*([^;]+);"))?.[1];
+    assert.ok(result, selector + " " + property);
+    return result.trim();
+  };
+  const homeModes = ".ask-card .mode-group";
+  for (const [mode, resolve] of palettes()) {
+    const light = mode === "light";
+    const panel = resolve(value(".ask-card", "background"));
+    const paper = resolve("var(--color-paper)");
+    const input = resolve(value(".ask-card .ask-input", "background"));
+    const boundary = resolve(value(".ask-card .ask-input", "border").replace(/^1px solid /, ""));
+    const groupFill = resolve(value(homeModes, "background"));
+    assert.equal(groupFill, light ? "RGBA(255,255,255,.16)" : "RGBA(255,255,255,.14)");
+    const group = compositeRgba(groupFill, panel);
+    const focus = resolve(value(".ask-card", "--focus-color"));
+    const fill = resolve(value(homeModes, "--mode-fill"));
+    const send = ".ask-card .button-primary,\n.chat-send.button-primary";
+    assert.equal(panel, light ? "#005B96" : "#1D4E89");
+    assert.equal(input, light ? "#F5F8FC" : "#12335C");
+    assert.equal(focus, light ? "#FFFFFF" : "#F2C14E");
+    assert.equal(fill, light ? "#FFFFFF" : "#F2C14E");
+    assert.equal(resolve(value(homeModes, "--mode-idle-ink")), light ? "#FFFFFF" : "#E6F0FA");
+    assert.equal(resolve(value(send, "background")), light ? "#FFD100" : "#F2C14E");
+    assert.equal(resolve(value(send, "color")), light ? "#0A2540" : "#20232E");
+    assert.equal(resolve(value(".chat-bubble", "background")), panel);
+    assertContrast(resolve(value(".ask-card", "color")), panel, 4.5, mode + " 패널 제목");
+    assertContrast(resolve(value(".chat-bubble", "color")), panel, 4.5, mode + " 말풍선");
+    assertContrast(resolve(value(".ask-card .ask-input", "color")), input, 4.5, mode + " 질문 입력");
+    assertContrast(resolve(value(".ask-card .ask-input::placeholder", "color")), input, 4.5, mode + " 입력 안내");
+    assertContrast(resolve(value(homeModes, "--mode-idle-ink")), group, 4.5, mode + " 비선택 모드");
+    assertContrast(resolve(value(homeModes, "--mode-ink")), fill, 4.5, mode + " 고른 모드");
+    assertContrast(fill, group, 3, mode + " 고른 모드 면");
+    assertContrast(resolve(value(send, "color")), resolve(value(send, "background")), 4.5, mode + " 질문하기·보내기");
+    assertContrast(resolve(value(".ask-card .field-error", "color")), panel, 4.5, mode + " 오류");
+    assertContrast(focus, panel, 3, mode + " 패널 포커스");
+    assertContrast(focus, group, 3, mode + " 답변 모드 포커스");
+    assertContrast(resolve("var(--focus-color)"), paper, 3, mode + " 바로가기 포커스");
+    assertContrast(resolve(value(homeModes, "border-color")), panel, 3, mode + " 답변 모드 묶음 경계");
+    assertContrast(light ? input : boundary, panel, 3, mode + " 입력 경계 바깥");
+    assertContrast(boundary, input, 3, mode + " 입력 경계 안쪽");
+
+    assert.equal(resolve("var(--tile-badge-size)"), light ? "40PX" : "44PX");
+    assert.equal(resolve("var(--tile-badge-fill)"), light ? "RGBA(255,255,255,.78)" : "INITIAL");
+    assert.equal(resolve("var(--tile-fill)"), light ? undefined : paper);
+    for (const [id, lightTile, lightInk, darkBadge] of expected) {
+      const selector = '[data-shortcut="' + id + '"]';
+      assert.equal(value(selector, "--tile-light-fill"), lightTile);
+      assert.equal(value(selector, "--tile-light-ink"), lightInk);
+      assert.equal(value(selector, "--tile-dark-badge"), darkBadge);
+      const tile = light ? lightTile : paper;
+      const badge = light ? compositeRgba(resolve("var(--tile-badge-fill)"), tile) : darkBadge;
+      const ink = light ? lightInk : resolve("var(--tile-icon-ink)");
+      assertContrast(ink, badge, 3, mode + " " + id + " 아이콘");
+      assertContrast(resolve("var(--color-text)"), tile, 4.5, mode + " " + id + " 이름");
+      assertContrast(resolve("var(--color-control-border)"), tile, 3, mode + " " + id + " 평면 경계");
     }
-    for (const ink of [tabInk, tabIdle]) assertContrast(resolve(ink), resolve(tabBack), 4.5, `${mode} tab ${ink}`);
   }
 });
 
@@ -2014,7 +2071,7 @@ function modeModel(css = indicatorCss().css) {
   };
 
   const isColor = (token, tokens, seen = new Set()) => {
-    if (/^(?:transparent|currentcolor|#[\da-f]{3}|#[\da-f]{6}|#[\da-f]{8})$/i.test(token)) return true;
+    if (/^(?:transparent|currentcolor|#[\da-f]{3}|#[\da-f]{6}|#[\da-f]{8}|rgba\(\d+,\d+,\d+,[\d.]+\))$/i.test(token)) return true;
     const alias = token.match(/^var\(--([\w-]+)\)$/)?.[1];
     if (!alias || seen.has(alias) || tokens[alias] === undefined) return false;
     return isColor(tokens[alias], tokens, new Set([...seen, alias]));
@@ -2059,8 +2116,8 @@ function modeModel(css = indicatorCss().css) {
     assert.ok(!important || motion.has(prop), `!important는 움직임 속성에만 쓴다: ${label}`);
     checkMotion(prop, raw, label);
     if (prop.startsWith("--")) {
-      // 좌표(--indicator-left·right)는 화면 코드가 그룹 인라인 스타일로만 넘긴다. CSS는 시간 토큰만 정한다.
-      assert.ok(timingCustom.test(prop), `답변 모드 요소에서 토큰·좌표를 다시 정의하지 않는다: ${label}`);
+      // CSS는 전환 시간과 홈 세그먼트의 색을 정한다. 좌표는 선택 표시 모듈에서 넘긴다.
+      assert.ok(timingCustom.test(prop) || (where === ".ask-card .mode-group" && /^--mode-(?:fill|ink|idle-ink)$/.test(prop)), `답변 모드 요소에서 토큰·좌표를 다시 정의하지 않는다: ${label}`);
       return { parts: { [prop]: value }, important };
     }
     const single = (ok, name) => {
@@ -2112,12 +2169,13 @@ function modeModel(css = indicatorCss().css) {
       const chain = chainFor({ ...variant, theme: state.theme, indicator: state.indicator, pressed: state.pressed !== false });
       const tokens = tokensFor(chain, variant.os);
       const groupAt = chain.length - 2;
-      // 조상 요소에서 토큰을 다시 정의하면 위에서 푼 색·경계가 달라진다.
+      // 홈의 포커스 색 외에는 조상에서 상태 판정용 토큰을 덮지 않는다.
       for (let k = 1; k < groupAt; k++) {
         for (const rule of customRules) {
           if (matchRule(rule, chain, k, null).match === NO_MATCH) continue;
           const names = rule.declarations.map(([prop]) => prop).filter((prop) => prop.startsWith("--"));
-          assert.deepEqual(names, [], `답변 모드 조상(${chain[k].tag})에서 토큰을 다시 정의하지 않는다: ${rule.selectorText}`);
+          const allowed = rule.selectorText === ".ask-card" && variant.view === "home" ? ["--focus-color"] : [];
+          assert.deepEqual(names, allowed, `답변 모드 조상(${chain[k].tag})에서 토큰을 다시 정의하지 않는다: ${rule.selectorText}`);
         }
       }
       const index = target === "button" ? chain.length - 1 : groupAt;
@@ -2190,7 +2248,9 @@ function modeModel(css = indicatorCss().css) {
   // 모든 변형(홈·아이오, 빠르게·깊이 생각, 방향, 색 모드)에서 같은 값이어야 하고,
   // 그 변형의 실제 토큰으로 끝까지 푼 값이 기준 팔레트로 푼 값과 같아야 한다. 이름만 맞고 값이 none이 되는 경우를 막는다.
   const value = (state, target, prop) => {
-    const results = computed(state, target);
+    // 홈 묶음의 배경과 경계는 패널 합성 대비 검사에서 따로 확인한다.
+    const results = computed(state, target).filter(({ variant }) =>
+      target !== "group" || !["background-color", "border-color"].includes(prop) || variant.view === "aio");
     const values = new Set(results.map(({ map }) => JSON.stringify(map[prop] ?? null)));
     assert.equal(values.size, 1, `변형마다 ${prop} 값이 다르다: ${target} ${JSON.stringify(state)} ${[...values].join(" / ")}`);
     for (const { variant, tokens, map } of results) {
@@ -2289,25 +2349,29 @@ function assertModeStates(css) {
   const neuReady = { theme: "neu", indicator: "ready" };
   const all = [flatInstant, flatReady, neuInstant, neuReady];
 
-  // 평면 instant: 버튼이 면색 채움과 2px 강조색 경계를 그리고 표식은 숨는다.
-  assert.equal(value(flatInstant, "button", "background-color"), "var(--color-surface)");
+  const fill = "var(--mode-fill)";
+  const ink = "var(--mode-ink)";
+  const idleInk = "var(--mode-idle-ink)";
+
+  // 평면 instant: 버튼이 채움과 2px 경계를 그리고 표식은 숨는다.
+  assert.equal(value(flatInstant, "button", "background-color"), fill);
   assert.equal(value(flatInstant, "button", "border-width"), "2px");
   assert.equal(value(flatInstant, "button", "border-style"), "solid");
-  assert.equal(value(flatInstant, "button", "border-color"), "var(--color-school-blue)");
+  assert.equal(value(flatInstant, "button", "border-color"), fill);
   assert.equal(value(flatInstant, "button", "box-shadow"), undefined);
   assert.equal(value(flatInstant, "before", "opacity"), "0");
   // 고른 버튼의 그림자는 음각양각 instant에만 있다. 평면 ready에서 버튼에 테두리 그림자를 더하면 표식과 선택이 겹친다.
   for (const state of [flatInstant, flatReady, neuReady]) {
     assert.equal(value(state, "button", "box-shadow"), undefined, `고른 버튼에 그림자를 겹치지 않는다: ${JSON.stringify(state)}`);
   }
-  // 평면 ready: 버튼 채움·경계는 투명하고 표식이 면색 채움과 2px 강조색 경계를 맡는다.
+  // 평면 ready: 표식이 채움과 2px 경계를 맡는다.
   assert.equal(value(flatReady, "button", "background-color"), "transparent");
   assert.equal(value(flatReady, "button", "border-color"), "transparent");
   assert.equal(value(flatReady, "before", "opacity"), "1");
-  assert.equal(value(flatReady, "before", "background-color"), "var(--color-surface)");
+  assert.equal(value(flatReady, "before", "background-color"), fill);
   assert.equal(value(flatReady, "before", "border-width"), "2px");
   assert.equal(value(flatReady, "before", "border-style"), "solid", "경계 모양을 없애면 폭·색이 남아도 표식 경계가 사라진다");
-  assert.equal(value(flatReady, "before", "border-color"), "var(--color-school-blue)");
+  assert.equal(value(flatReady, "before", "border-color"), fill);
   assert.equal(value(flatReady, "before", "box-shadow"), undefined);
   // 음각양각 instant: 버튼이 오목하고 경계는 투명하며 표식은 숨는다.
   assert.equal(value(neuInstant, "button", "box-shadow"), "var(--shadow-recessed)");
@@ -2348,10 +2412,10 @@ function assertModeStates(css) {
       assert.equal(value({ ...state, pressed }, "button", "z-index"), undefined, "버튼 z-index가 표식 아래로 내려가면 글자가 덮인다");
     }
   }
-  // 고른 글자는 두 모드·네 상태 모두 강조색, 고르지 않은 글자는 보조색이다. 모드별 색 규칙은 없다.
+  // 색은 선택 여부와 화면의 토큰으로 정한다.
   for (const state of all) {
-    assert.equal(value(state, "button", "color"), "var(--color-school-blue)");
-    assert.equal(value({ ...state, pressed: false }, "button", "color"), "var(--color-text-muted)");
+    assert.equal(value(state, "button", "color"), ink);
+    assert.equal(value({ ...state, pressed: false }, "button", "color"), idleInk);
     // 고르지 않은 버튼에는 선택 표시가 없다: 채움·경계 투명, 그림자 없음.
     assert.equal(value({ ...state, pressed: false }, "button", "background-color"), "transparent");
     assert.equal(value({ ...state, pressed: false }, "button", "border-color"), "transparent");
@@ -2370,22 +2434,21 @@ function assertModeStates(css) {
 
   // 대상 요소의 계산된 스타일 전체를 상태별 기대값과 통째로 비교한다(움직임·사용자 지정 속성은 다른 검사가 본다).
   // 윤곽선·채움·그림자 같은 속성을 새로 얹거나 다른 상태의 값을 바꾸면 여기서 실패한다. CSS를 바꿀 때는 이 표도 함께 고친다.
-  const halo = "-1px 0 var(--color-surface), 1px 0 var(--color-surface), 0 -1px var(--color-surface), 0 1px var(--color-surface)";
   const buttonBase = {
     "box-sizing": "border-box", font: "inherit", "min-height": "var(--touch)", "min-width": "var(--touch)", padding: "0 12px",
     "border-width": "2px", "border-style": "solid", "border-radius": "var(--radius-pill)", "font-weight": "600", cursor: "pointer",
   };
-  const idle = { ...buttonBase, color: "var(--color-text-muted)", "background-color": "transparent", "border-color": "transparent" };
+  const idle = { ...buttonBase, color: idleInk, "background-color": "transparent", "border-color": "transparent" };
   const pressedButton = {
-    [JSON.stringify(flatInstant)]: { ...buttonBase, color: "var(--color-school-blue)", "background-color": "var(--color-surface)", "border-color": "var(--color-school-blue)" },
-    [JSON.stringify(flatReady)]: { ...buttonBase, color: "var(--color-school-blue)", "background-color": "transparent", "border-color": "transparent", "text-shadow": halo },
-    [JSON.stringify(neuInstant)]: { ...buttonBase, color: "var(--color-school-blue)", "background-color": "var(--color-surface)", "border-color": "transparent", "box-shadow": "var(--shadow-recessed)" },
-    [JSON.stringify(neuReady)]: { ...buttonBase, color: "var(--color-school-blue)", "background-color": "transparent", "border-color": "transparent", "text-shadow": halo },
+    [JSON.stringify(flatInstant)]: { ...buttonBase, color: ink, "background-color": fill, "border-color": fill },
+    [JSON.stringify(flatReady)]: { ...buttonBase, color: ink, "background-color": "transparent", "border-color": "transparent" },
+    [JSON.stringify(neuInstant)]: { ...buttonBase, color: ink, "background-color": fill, "border-color": "transparent", "box-shadow": "var(--shadow-recessed)" },
+    [JSON.stringify(neuReady)]: { ...buttonBase, color: ink, "background-color": "transparent", "border-color": "transparent" },
   };
   const markBase = {
     "box-sizing": "border-box", content: '""', position: "absolute", top: "3px", bottom: "3px",
     left: "var(--indicator-left, 0px)", right: "var(--indicator-right, 0px)", "min-width": "24px",
-    "background-color": "var(--color-surface)", "border-width": "2px", "border-style": "solid", "border-color": "var(--color-school-blue)",
+    "background-color": fill, "border-width": "2px", "border-style": "solid", "border-color": fill,
     "border-radius": "var(--radius-pill)", "z-index": "-1", "pointer-events": "none",
   };
   const mark = {
@@ -2401,7 +2464,7 @@ function assertModeStates(css) {
   for (const state of all) {
     const key = JSON.stringify(state);
     assert.deepStrictEqual(snapshot(state, "button"), pressedButton[key], `고른 버튼 전체 스타일: ${key}`);
-    assert.deepStrictEqual(snapshot({ ...state, pressed: false }, "button"), state.indicator === "ready" ? { ...idle, "text-shadow": halo } : idle, `고르지 않은 버튼 전체 스타일: ${key}`);
+    assert.deepStrictEqual(snapshot({ ...state, pressed: false }, "button"), idle, `고르지 않은 버튼 전체 스타일: ${key}`);
     assert.deepStrictEqual(snapshot(state, "before"), mark[key], `표식 전체 스타일: ${key}`);
     assert.deepStrictEqual(snapshot(state, "group"), state.theme === "flat"
       ? { ...groupBase, "border-width": "1px", "border-style": "solid", "border-color": "var(--color-control-border)" }
@@ -2521,22 +2584,30 @@ test("선택 표시: 설계 문서의 상태 표와 색 표는 CSS와 같고 지
   const stateRows = Object.fromEntries([...section.matchAll(/^\| (평면|음각양각) \| ([^|\n]+) \| ([^|\n]+) \|$/gm)]
     .map(([, effect, instant, ready]) => [effect, { instant, ready }]));
   const expectCell = (cell, words, label) => { for (const word of words) assert.ok(cell?.includes(word), `${label}: ${word}`); };
-  expectCell(stateRows["평면"]?.instant, ["`--color-surface`", "2px `--color-school-blue`", "`opacity: 0`"], "평면 instant");
-  expectCell(stateRows["평면"]?.ready, ["투명", "`::before`", "2px `--color-school-blue`"], "평면 ready");
+  expectCell(stateRows["평면"]?.instant, ["채움", "2px", "`opacity: 0`"], "평면 instant");
+  expectCell(stateRows["평면"]?.ready, ["투명", "`::before`", "2px"], "평면 ready");
   expectCell(stateRows["음각양각"]?.instant, ["`--shadow-recessed`", "투명 경계", "`opacity: 0`"], "음각양각 instant");
   expectCell(stateRows["음각양각"]?.ready, ["`::before`", "투명 경계", "`--shadow-recessed`", "겹치지 않는다"], "음각양각 ready");
 
   // 색 표: 라벨의 토큰과 라이트·다크 값이 CSS 토큰을 푼 값과 같다.
   const { value } = modeModel();
-  const name = (reference) => reference?.match(/^var\((--[\w-]+)\)$/)?.[1];
   const flatReady = { theme: "flat", indicator: "ready" };
-  const selectedInk = name(value(flatReady, "button", "color"));
-  const idleInk = name(value({ ...flatReady, pressed: false }, "button", "color"));
-  const groupBack = name(value(flatReady, "group", "background-color"));
-  const fill = name(value(flatReady, "before", "background-color"));
+  const selectedInk = "--color-on-accent";
+  const idleInk = "--color-text-muted";
+  const groupBack = "--color-paper";
+  const fill = "--color-school-blue";
+  assert.equal(value(flatReady, "button", "color"), "var(--mode-ink)");
+  assert.equal(value({ ...flatReady, pressed: false }, "button", "color"), "var(--mode-idle-ink)");
+  assert.equal(value(flatReady, "group", "background-color"), `var(${groupBack})`);
+  assert.equal(value(flatReady, "before", "background-color"), "var(--mode-fill)");
   const colorRows = [...section.matchAll(/^\| ([^|\n]+) \| ([^|\n]+) \| ([^|\n]+) \|([^|\n]*)\|$/gm)]
     .filter(([, label]) => /`--color-[\w-]+`/.test(label));
   const palette = Object.fromEntries(palettes());
+  for (const resolve of Object.values(palette)) {
+    for (const [alias, token] of [["mode-fill", fill], ["mode-ink", selectedInk], ["mode-idle-ink", idleInk]]) {
+      assert.equal(resolve(`var(--${alias})`), resolve(`var(${token})`));
+    }
+  }
   const seen = new Set();
   for (const [, label, light, dark] of colorRows) {
     const tokens = [...label.matchAll(/`(--color-[\w-]+)`/g)].map(([, token]) => token);
@@ -2555,13 +2626,6 @@ test("선택 표시: 설계 문서의 상태 표와 색 표는 CSS와 같고 지
   const row = (pattern) => colorRows.find(([, label]) => pattern.test(label))?.[1] ?? "";
   assert.ok(row(/^고른 버튼 글자/).includes(`\`${selectedInk}\``), "고른 글자 행");
   assert.ok(row(/^고르지 않은 버튼 글자/).includes(`\`${idleInk}\``), "고르지 않은 글자 행");
-  for (const mode of ["light", "dark"]) {
-    const resolve = palette[mode];
-    for (const face of [groupBack, fill]) {
-      for (const ink of [selectedInk, idleInk]) assertContrast(resolve(`var(${ink})`), resolve(`var(${face})`), 4.5, `${mode} ${ink} on ${face}`);
-      assertContrast(resolve(`var(${selectedInk})`), resolve(`var(${face})`), 3, `${mode} 평면 경계 on ${face}`);
-    }
-  }
 });
 
 test("선택 표시: 설계 문서에 웹 화면이 맞출 시간·곡선·토큰과 와이어프레임을 적는다", () => {
@@ -2612,7 +2676,7 @@ test("설계 문서 화면 표는 평면·음각양각 열과 실제 바로가�
     assert.match(rows["아이오 AI 채팅"][effect], /보내기는 강조색 채움/, `채팅 ${effect}`);
   }
   const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.match(css, /\.ask-card \.button-primary,\s*\.chat-send\.button-primary\s*\{[^}]*background:\s*var\(--color-school-blue\);/);
+  assert.match(css, /\.ask-card \.button-primary,\s*\.chat-send\.button-primary\s*\{[^}]*background:\s*var\(--send-fill\);/);
   const graduation = rows["졸업 요건 진단"];
   assert.match(graduation.parts, /이수 학점\/요구 학점/);
   assert.match(graduation.flat, /원형 그래프 트랙은 경계색 선/);

@@ -6,7 +6,7 @@
   --color-sky: var(--color-school-blue);
   --color-yellow: #FFD100;
   --color-coral: #FF7A59;
-  --color-paper: #E7ECF4;
+  --color-paper: #EEF1F6;
   --color-surface: var(--color-paper);
   --color-raised: var(--color-paper);
   --color-text: #16253B;
@@ -29,13 +29,32 @@
   --color-cal-other-bg: var(--color-paper);
   --color-cal-other-ink: var(--color-text-muted);
 
+  --mode-fill: var(--color-school-blue);
+  --mode-ink: var(--color-on-accent);
+  --mode-idle-ink: var(--color-text-muted);
+  --ask-background: var(--color-school-blue);
+  --ask-input-background: #F5F8FC;
+  --ask-ink: #FFFFFF;
+  --ask-input-placeholder: var(--color-text-muted);
+  --ask-input-border: var(--color-control-border);
+  --ask-mode-background: rgba(255,255,255,.16);
+  --ask-mode-text: #FFFFFF;
+  --ask-mode-fill: #FFFFFF;
+  --ask-mode-ink: var(--color-school-blue);
+  --ask-focus: #FFFFFF;
+  --ask-error: #FFD100;
+  --send-fill: var(--color-yellow);
+  --send-ink: var(--color-navy);
+  --tile-badge-size: 40px;
+  --tile-badge-fill: rgba(255,255,255,.78);
+
   --surface-card: var(--color-raised);
   --surface-input: var(--color-surface);
   --shadow-card: none;
   --shadow-input: none;
   --shadow-guided: none;
-  --shadow-raised: 6px 6px 14px rgba(140,156,186,.55), -6px -6px 14px rgba(255,255,255,.95);
-  --shadow-recessed: inset 4px 4px 9px rgba(140,156,186,.6), inset -4px -4px 9px rgba(255,255,255,.95);
+  --shadow-raised: 5px 5px 12px rgba(150,163,188,.5), -5px -5px 12px rgba(255,255,255,.95);
+  --shadow-recessed: inset 3px 3px 8px rgba(150,163,188,.55), inset -3px -3px 8px rgba(255,255,255,.95);
   --border-control: 1px solid var(--color-control-border);
   --border-card: 1px solid var(--color-border);
 
@@ -61,16 +80,32 @@
   --sun-display: block;
   --moon-display: none;
   color-scheme: dark;
-  --color-paper: #1B2432;
-  --color-text: #E6ECF5;
-  --color-text-muted: #A3B2C7;
-  --color-school-blue: #5CC4F0;
+  --color-paper: #20232E;
+  --color-text: #F1EBDD;
+  --color-text-muted: #B7AF9F;
+  --color-school-blue: #F2C14E;
   --color-on-accent: var(--color-paper);
   --color-coral: #FF8F73;
   --color-success: #4ADE80;
   --color-warn: #FBBF24;
   --color-error: #F87171;
-  --color-border: #39495F;
+  --color-border: #3F4354;
+  --ask-background: #1D4E89;
+  --ask-input-background: #12335C;
+  --ask-input-placeholder: #B5C7DE;
+  --ask-input-border: #B5C7DE;
+  --ask-mode-background: rgba(255,255,255,.14);
+  --ask-mode-text: #E6F0FA;
+  --ask-mode-fill: var(--color-school-blue);
+  --ask-mode-ink: var(--color-on-accent);
+  --ask-focus: var(--color-school-blue);
+  --ask-error: #FFE07A;
+  --send-fill: var(--color-school-blue);
+  --send-ink: var(--color-on-accent);
+  --tile-fill: var(--surface-card);
+  --tile-icon-ink: var(--color-paper);
+  --tile-badge-size: 44px;
+  --tile-badge-fill: initial;
   --color-cal-weekend: #243044;
   --color-cal-enroll-bg: #243B50;
   --color-cal-enroll-ink: var(--color-school-blue);
@@ -82,8 +117,8 @@
   --color-cal-register-ink: #FFE07A;
   --color-cal-other-bg: var(--color-paper);
   --color-cal-other-ink: var(--color-text-muted);
-  --shadow-raised: 6px 6px 14px rgba(6,10,18,.62), -6px -6px 14px rgba(62,78,104,.34);
-  --shadow-recessed: inset 4px 4px 9px rgba(6,10,18,.66), inset -4px -4px 9px rgba(62,78,104,.38);
+  --shadow-raised: 6px 6px 14px rgba(8,9,14,.62), -6px -6px 14px rgba(74,80,100,.3);
+  --shadow-recessed: inset 4px 4px 9px rgba(8,9,14,.66), inset -4px -4px 9px rgba(74,80,100,.34);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -91,16 +126,32 @@
     --sun-display: block;
     --moon-display: none;
     color-scheme: dark;
-    --color-paper: #1B2432;
-    --color-text: #E6ECF5;
-    --color-text-muted: #A3B2C7;
-    --color-school-blue: #5CC4F0;
+    --color-paper: #20232E;
+    --color-text: #F1EBDD;
+    --color-text-muted: #B7AF9F;
+    --color-school-blue: #F2C14E;
     --color-on-accent: var(--color-paper);
     --color-coral: #FF8F73;
     --color-success: #4ADE80;
     --color-warn: #FBBF24;
     --color-error: #F87171;
-    --color-border: #39495F;
+    --color-border: #3F4354;
+    --ask-background: #1D4E89;
+    --ask-input-background: #12335C;
+    --ask-input-placeholder: #B5C7DE;
+    --ask-input-border: #B5C7DE;
+    --ask-mode-background: rgba(255,255,255,.14);
+    --ask-mode-text: #E6F0FA;
+    --ask-mode-fill: var(--color-school-blue);
+    --ask-mode-ink: var(--color-on-accent);
+    --ask-focus: var(--color-school-blue);
+    --ask-error: #FFE07A;
+    --send-fill: var(--color-school-blue);
+    --send-ink: var(--color-on-accent);
+    --tile-fill: var(--surface-card);
+    --tile-icon-ink: var(--color-paper);
+    --tile-badge-size: 44px;
+    --tile-badge-fill: initial;
     --color-cal-weekend: #243044;
     --color-cal-enroll-bg: #243B50;
     --color-cal-enroll-ink: var(--color-school-blue);
@@ -112,8 +163,8 @@
     --color-cal-register-ink: #FFE07A;
     --color-cal-other-bg: var(--color-paper);
     --color-cal-other-ink: var(--color-text-muted);
-    --shadow-raised: 6px 6px 14px rgba(6,10,18,.62), -6px -6px 14px rgba(62,78,104,.34);
-    --shadow-recessed: inset 4px 4px 9px rgba(6,10,18,.66), inset -4px -4px 9px rgba(62,78,104,.38);
+    --shadow-raised: 6px 6px 14px rgba(8,9,14,.62), -6px -6px 14px rgba(74,80,100,.3);
+    --shadow-recessed: inset 4px 4px 9px rgba(8,9,14,.66), inset -4px -4px 9px rgba(74,80,100,.34);
   }
 }
 
@@ -240,6 +291,10 @@ a {
 
 /* 질문 상자 */
 .ask-card {
+  --focus-color: var(--ask-focus);
+  background: var(--ask-background);
+  border-color: var(--ask-background);
+  color: var(--ask-ink);
   display: grid;
   gap: 10px;
   padding: var(--gap);
@@ -247,6 +302,18 @@ a {
 
 .ask-label {
   font-weight: 700;
+}
+
+.ask-card .mode-group {
+  --mode-fill: var(--ask-mode-fill);
+  --mode-ink: var(--ask-mode-ink);
+  --mode-idle-ink: var(--ask-mode-text);
+  background: var(--ask-mode-background);
+  border-color: var(--ask-focus);
+}
+
+.ask-card .field-error {
+  color: var(--ask-error);
 }
 
 .ask-input {
@@ -260,16 +327,35 @@ a {
   box-shadow: var(--shadow-input);
 }
 
+.ask-card .ask-input {
+  background: var(--ask-input-background);
+  color: var(--color-text);
+  border: 1px solid var(--ask-input-border);
+}
+
 .ask-input::placeholder {
   color: var(--color-text-muted);
+}
+
+.ask-card .ask-input::placeholder {
+  color: var(--ask-input-placeholder);
+  opacity: 1;
 }
 
 .ask-input[aria-invalid="true"] {
   border-color: var(--color-error);
 }
 
+.ask-card .ask-input[aria-invalid="true"] {
+  border-color: var(--ask-error);
+}
+
 .ask-input[aria-invalid="true"]:not(:focus-visible) {
   outline: 1px solid var(--color-error);
+}
+
+.ask-card .ask-input[aria-invalid="true"]:not(:focus-visible) {
+  outline-color: var(--ask-error);
 }
 
 .field-error {
@@ -304,16 +390,16 @@ a {
   background: transparent;
   border: 2px solid transparent;
   border-radius: var(--radius-pill);
-  color: var(--color-text-muted);
+  color: var(--mode-idle-ink);
   font-weight: 600;
   cursor: pointer;
   transition: background-color var(--transition), color var(--transition);
 }
 
 .mode-button[aria-pressed="true"] {
-  background: var(--color-surface);
-  border-color: var(--color-school-blue);
-  color: var(--color-school-blue);
+  background: var(--mode-fill);
+  border-color: var(--mode-fill);
+  color: var(--mode-ink);
 }
 
 .button-primary,
@@ -335,9 +421,9 @@ a {
 
 .ask-card .button-primary,
 .chat-send.button-primary {
-  background: var(--color-school-blue);
+  background: var(--send-fill);
   border: 0;
-  color: var(--color-on-accent);
+  color: var(--send-ink);
 }
 
 .button-secondary {
@@ -376,6 +462,54 @@ a {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+[data-shortcut="rules"] {
+  --tile-light-fill: #DCE9F8;
+  --tile-light-ink: #00518A;
+  --tile-dark-badge: #7CCBF5;
+}
+
+[data-shortcut="graduation"] {
+  --tile-light-fill: #FBEFC4;
+  --tile-light-ink: #765300;
+  --tile-dark-badge: #F2C14E;
+}
+
+[data-shortcut="registration"] {
+  --tile-light-fill: #D9F0E3;
+  --tile-light-ink: #0B6B43;
+  --tile-dark-badge: #6EE0A4;
+}
+
+[data-shortcut="leave"] {
+  --tile-light-fill: #D6EEEE;
+  --tile-light-ink: #0A666C;
+  --tile-dark-badge: #6FDDE0;
+}
+
+[data-shortcut="scholarship"] {
+  --tile-light-fill: #FBE6CC;
+  --tile-light-ink: #8A4700;
+  --tile-dark-badge: #FFB866;
+}
+
+[data-shortcut="grades"] {
+  --tile-light-fill: #FADFD8;
+  --tile-light-ink: #A8361B;
+  --tile-dark-badge: #FF9D85;
+}
+
+[data-shortcut="certificate"] {
+  --tile-light-fill: #F7E0EC;
+  --tile-light-ink: #9A2A66;
+  --tile-dark-badge: #FF9DBF;
+}
+
+[data-shortcut="calendar"] {
+  --tile-light-fill: #D5EDF7;
+  --tile-light-ink: #005F80;
+  --tile-dark-badge: #CBE36F;
+}
+
 .tile {
   display: flex;
   flex-direction: column;
@@ -385,9 +519,9 @@ a {
   width: 100%;
   height: 100%;
   min-width: var(--touch);
-  min-height: 86px;
+  min-height: 92px;
   padding: 10px 6px;
-  background: var(--surface-card);
+  background: var(--tile-fill, var(--tile-light-fill));
   border: var(--border-control);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
@@ -413,25 +547,20 @@ a {
 }
 
 .tile-icon {
-  color: var(--color-school-blue);
+  color: var(--tile-icon-ink, var(--tile-light-ink));
 }
 
 .tile-badge {
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: var(--tile-badge-size);
+  height: var(--tile-badge-size);
   border: none;
   border-radius: 50%;
-  background: transparent;
+  background: var(--tile-badge-fill, var(--tile-dark-badge));
   box-shadow: none;
   pointer-events: none;
-}
-
-html[data-theme="neumorphic"] .tile-badge {
-  background: var(--color-surface);
-  box-shadow: var(--shadow-raised);
 }
 
 .tile-label,
@@ -518,7 +647,9 @@ html[data-theme="neumorphic"] .tile-badge {
 }
 
 .tab[aria-current="page"] {
-  color: var(--color-school-blue);
+  --focus-color: var(--color-on-accent);
+  background: var(--color-school-blue);
+  color: var(--color-on-accent);
   border-color: var(--color-school-blue);
 }
 .visually-hidden {
@@ -591,11 +722,11 @@ html[data-theme="neumorphic"] .tile-badge {
   max-width: 85%;
   margin: 0;
   padding: 10px 14px;
-  background: var(--surface-card);
+  background: var(--ask-background);
   border: var(--border-card);
   border-radius: var(--radius-card) var(--radius-card) 4px var(--radius-card);
   box-shadow: var(--shadow-card);
-  color: var(--color-text);
+  color: var(--ask-ink);
   white-space: pre-wrap;
 }
 
@@ -1964,8 +2095,8 @@ html[data-theme="neumorphic"] :is(
   left: var(--indicator-left, 0px);
   right: var(--indicator-right, 0px);
   min-width: 24px;
-  background: var(--color-surface);
-  border: 2px solid var(--color-school-blue);
+  background: var(--mode-fill);
+  border: 2px solid var(--mode-fill);
   border-radius: var(--radius-pill);
   z-index: -1;
   pointer-events: none;
@@ -1976,15 +2107,9 @@ html[data-theme="neumorphic"] :is(
   transition: none;
 }
 
-.mode-group[data-indicator="ready"] .mode-button {
-  text-shadow: -1px 0 var(--color-surface), 1px 0 var(--color-surface),
-    0 -1px var(--color-surface), 0 1px var(--color-surface);
-}
-
 .mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"] {
   background: transparent;
   border-color: transparent;
-  color: var(--color-school-blue);
 }
 
 .mode-group[data-indicator="ready"]::before {
@@ -2019,7 +2144,7 @@ html[data-theme="neumorphic"] .mode-group[data-indicator="ready"]::before {
   left: var(--indicator-left, 0px);
   right: var(--indicator-right, 0px);
   min-width: 24px;
-  background: var(--color-surface);
+  background: var(--color-school-blue);
   border: 2px solid var(--color-school-blue);
   border-radius: var(--radius-pill);
   z-index: -1;
@@ -2027,12 +2152,8 @@ html[data-theme="neumorphic"] .mode-group[data-indicator="ready"]::before {
   opacity: 0;
 }
 
-.tab-bar[data-indicator="ready"] .tab {
-  text-shadow: -1px 0 var(--color-surface), 1px 0 var(--color-surface),
-    0 -1px var(--color-surface), 0 1px var(--color-surface);
-}
-
 .tab-bar[data-indicator="ready"] .tab[aria-current="page"] {
+  background: transparent;
   border-color: transparent;
 }
 
