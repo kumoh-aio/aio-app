@@ -1456,11 +1456,6 @@ html[data-theme="neumorphic"] .grad-bar {
   font: inherit;
 }
 
-[data-demo-form] select,
-.calendar-controls select {
-  border: 1px solid var(--color-control-border);
-}
-
 [data-demo-form] button:not(:disabled) {
   cursor: pointer;
 }

@@ -703,13 +703,14 @@ test("졸업 배지 세 상태의 글자와 필수 경계에 실제 팔레트 �
 
 test("졸업·일정 입력과 일정 보기·더보기 선택 표시는 인접 면과 대비를 지킨다", () => {
   const value = contrastRules();
-  const select = "[data-demo-form] select,\n.calendar-controls select";
   const formControl = "[data-demo-form] :is(select, button),\n.calendar-controls select";
   const calendarButton = ".calendar-viewswitch button,\n.calendar-nav button";
   const option = ".appearance-option";
   const checked = option + ":has(input:checked)";
   const focused = option + ":has(input:focus-visible)";
-  const selectBorder = value(select, "border")?.match(/^1px solid (\S+)$/)?.[1];
+  assert.equal(value(formControl, "border"), "var(--border-control)");
+  assert.equal(value(neumorphic, "--border-control"), "0");
+  const selectBorder = value(":root", "--border-control")?.match(/^1px solid (\S+)$/)?.[1];
   const calendarEdge = value(pressedCalendarView + " + button", "border-left-color");
   const calendarLine = value(recessedCalendarSelection, "box-shadow")?.match(/^inset 0 0 0 2px ([^,\s]+)/)?.[1];
   const focus = value(focused, "outline")?.match(/^var\(--focus-width\) solid (\S+)$/)?.[1];
@@ -724,7 +725,7 @@ test("졸업·일정 입력과 일정 보기·더보기 선택 표시는 인접 
     assertContrast(resolve(value(pressedCalendarView, "color")), calendarFace, 4.5, mode + " 고른 보기 글자");
     assertContrast(resolve(value(checked, "color")), optionFace, 4.5, mode + " 고른 설정 글자");
     for (const face of [selectFace, cardFace, paper]) {
-      assertContrast(resolve(selectBorder), face, 3, mode + " 입력 경계");
+      assertContrast(resolve(selectBorder), face, 3, mode + " 평면 입력 경계");
     }
     assertContrast(resolve(value(pressedCalendarView, "border-color")), calendarFace, 3, mode + " 고른 보기 경계");
     for (const face of [calendarFace, controlFace]) {
@@ -1315,16 +1316,16 @@ test("졸업 시연 버튼은 비활성 그림자 없이 대비와 터치 크기
 });
 
 test("손글씨 패드의 평면 경계와 음각양각 상태는 공통 토큰을 따른다", () => {
-  const { rule } = indicatorCss();
+  const { css, rule } = indicatorCss();
   const theme = 'html[data-theme="neumorphic"]';
   const value = (body, name) => body.match(new RegExp(`(?:^|[\\s;])${name}:\\s*([^;]+);`))?.[1].trim();
   for (const selector of [".chat-pen", ".handwriting-pad", ".handwriting-canvas", ".handwriting-pad button"]) {
     const border = selector === ".handwriting-pad" ? "--border-card" : "--border-control";
     assert.equal(value(rule(selector), "border"), `var(${border})`, selector);
   }
+  assert.equal([...css.matchAll(/1px solid var\(--color-control-border\)/g)].length, 1);
   const flat = rule(":root");
   const effect = rule(theme);
-  assert.equal(value(flat, "--border-control"), "1px solid var(--color-control-border)");
   assert.equal(value(flat, "--shadow-card"), "none");
   assert.equal(value(flat, "--shadow-input"), "none");
   assert.equal(value(effect, "--border-control"), "0");
