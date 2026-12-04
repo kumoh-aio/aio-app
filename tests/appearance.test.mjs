@@ -323,12 +323,10 @@ test("달력 격자는 9% 헤어라인과 대체 경계를 쓰고 좁은 화면�
   };
   assert.match(rule(".calendar-month"), /--calendar-line:\s*var\(--color-border\)/);
   assert.match(css, /@supports \(color: color-mix\(in srgb, red 9%, transparent\)\)\s*\{\s*\.calendar-month\s*\{\s*--calendar-line:\s*color-mix\(in srgb, var\(--color-text\) 9%, transparent\);/);
-  // 320px 화면: 본문 여백(16px×2)과 테두리를 빼면 7열이 44px 밑으로 내려가므로 열 최소값과 여백 밖 확장을 둔다.
   assert.match(rule(".calendar-week"), /grid-template-columns:\s*repeat\(7, minmax\(var\(--touch\), 1fr\)\)/);
   assert.match(rule(".calendar-bars"), /grid-template-columns:\s*repeat\(7, minmax\(var\(--touch\), 1fr\)\)/);
   assert.match(rule(".calendar-month"), /overflow-x:\s*auto/);
-  const smallest = [...css.matchAll(/@media \(max-width: 380px\)\s*\{([\s\S]*?)\n\}/g)].map(([, body]) => body).join("\n");
-  assert.match(smallest, /\.calendar-month\s*\{\s*margin-inline:\s*calc\(var\(--gap\) \* -1\);\s*border-inline-width:\s*0;/);  assert.match(rule(".calendar-bars"), /pointer-events:\s*none/, "막대는 칸 누르기를 막지 않는다");
+  assert.match(rule(".calendar-bars"), /pointer-events:\s*none/, "막대는 칸 누르기를 막지 않는다");
   const bar = rule(".calendar-bar");
   assert.match(bar, /border:\s*1px solid var\(--cal-ink, var\(--color-cal-other-ink\)\)/, "막대 기간 경계는 분류 글자색 외곽선");
   assert.match(bar, /line-height:\s*calc\(var\(--calendar-bar-height\) - 2px\)/, "외곽선 두께만큼 줄 높이를 줄인다");
@@ -351,6 +349,64 @@ test("달력 격자는 9% 헤어라인과 대체 경계를 쓰고 좁은 화면�
   assert.ok(calendarAt < css.indexOf(".more {"), "달력 규칙은 더보기 구역 앞에 둔다");
   assert.ok(calendarAt < css.lastIndexOf(":focus-visible"));
   assert.doesNotMatch(css.slice(calendarAt, css.indexOf(".more {")), /gradient|backdrop-filter/);
+});
+
+test("달력은 320px과 375px에서 두 색·두 입체 효과 모두 44px 이상인 일곱 열을 확보한다", () => {
+  const { css, rule } = indicatorCss();
+  const px = (body, property) => Number(body.match(new RegExp(property + ":\\s*(\\d+)px;"))?.[1]);
+  const gap = px(css, "--gap");
+  const touch = px(css, "--touch");
+  const month = rule(".calendar-month");
+  const flatBorder = Number(month.match(/border:\s*(\d+)px solid var\(--calendar-line\);/)?.[1]);
+  const effect = 'html[data-theme="neumorphic"]';
+  assert.equal(gap, 16);
+  assert.equal(touch, 44);
+  assert.match(rule(".app-main"), /padding:\s*var\(--gap\) var\(--gap\) /);
+  assert.match(rule(".calendar-week"), /grid-template-columns:\s*repeat\(7, minmax\(var\(--touch\), 1fr\)\)/);
+  assert.doesNotMatch(rule(".calendar-week"), /\b(?:column-)?gap:/);
+  assert.match(month, /margin-inline:\s*min\(0px, calc\(\(100% - 7 \* var\(--touch\) - 2px\) \/ 2\)\);/);
+  assert.equal(flatBorder * 2, 2);
+  assert.match(rule(effect + " .calendar-month"), /border-width:\s*0;/);
+  assert.doesNotMatch(css, /@media \(max-width: 380px\)\s*\{[^{}]*\.calendar-month/);
+  for (const viewport of [320, 375]) {
+    for (const color of ["light", "dark"]) {
+      for (const theme of effects) {
+        const label = [viewport, color, theme].join(" / ");
+        const allowance = viewport - 2 * gap;
+        const margin = Math.min(0, (allowance - 7 * touch - 2) / 2);
+        const inset = gap + margin;
+        const border = theme === "basic" ? flatBorder : 0;
+        assert.equal(inset, viewport === 375 ? 16 : 5, label);
+        assert.ok(inset >= 0 && (viewport - 2 * inset - 2 * border) / 7 >= touch, label);
+      }
+    }
+  }
+});
+
+test("음각양각 달력은 선과 주말 채움을 지우고 고른 날을 둥글고 오목하게 표시한다", () => {
+  const { css, rule } = indicatorCss();
+  const effect = 'html[data-theme="neumorphic"]';
+  assert.match(css, /html\[data-theme="neumorphic"\] \.calendar-week \+ \.calendar-week,\s*html\[data-theme="neumorphic"\] \.calendar-day,\s*html\[data-theme="neumorphic"\] \.calendar-week > \[role="columnheader"\] \+ \[role="columnheader"\]\s*\{\s*border-width:\s*0;/);
+  assert.match(rule(effect + " .calendar-day.is-weekend"), /background:\s*transparent;/);
+  assert.match(rule(effect + " .calendar-day"), /border-radius:\s*var\(--radius-control\);/);
+  assert.match(css, /--radius-control:\s*[1-9]\d*px;/);
+  assert.match(rule(effect + " .calendar-day.is-selected"), /box-shadow:\s*var\(--shadow-recessed\);/);
+  assert.match(css, /--shadow-recessed:\s*inset /);
+  assert.match(css, /--focus-width:\s*2px;/);
+  assert.match(rule(":focus-visible"), /outline:\s*var\(--focus-width\) solid var\(--focus-color\);/);
+});
+
+test("일정은 보이는 컨트롤과 결과 사이에만 간격을 둔다", () => {
+  const { css, rule } = indicatorCss();
+  assert.match(css, /#calendar-root,\s*\.calendar-panel\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*gap:\s*var\(--gap\);/);
+  assert.match(rule(".calendar-list:empty"), /display:\s*none;/);
+  assert.match(rule("[hidden]"), /display:\s*none !important;/);
+  for (const list of [".calendar-list", ".calendar-day-list"]) {
+    assert.match(rule(list), /gap:\s*var\(--gap\);/);
+  }
+  const view = read("assets/calendar-view.mjs");
+  assert.match(view, /root\.replaceChildren\(controls, status, retry, switcher, panel, list\)/);
+  assert.match(view, /panel\.append\(grid, dayList\)/);
 });
 
 // 분류색은 CSS만으로 정할 수 없고 카드 렌더러가 calendar-cat-* 클래스를 붙여야 한다.
@@ -760,6 +816,21 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   for (const selector of [...raisedList, ".tile", ".tab", ".chat-send"]) {
     assert.ok(pressedList.includes(selector), `${selector} 누르는 동안 오목`);
   }
+  assert.match(css, /\.button-primary,\s*\.button-secondary\s*\{\s*min-height:\s*var\(--touch\);/);
+  assert.match(rule(".button-secondary"), /border:\s*1px solid var\(--color-school-blue\);/);
+  const secondary = rule('html[data-theme="neumorphic"] .button-secondary');
+  assert.match(secondary, /border:\s*0;\s*box-shadow:\s*var\(--shadow-raised\);/);
+  assert.ok(pressedList.includes(".button-secondary"), "보조 버튼은 누르는 동안 오목");
+
+  const recessed = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\)\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/)?.[1] ?? "";
+  assert.match(recessed, /\.calendar-viewswitch button\[aria-pressed="true"\]/);
+  // :is()의 최대 인자 특이도가 오목 규칙을 최소 (0,5,1)로 만든다.
+  assert.match(recessed, /\.mode-group:not\(\[data-indicator="ready"\]\) \.mode-button\[aria-pressed="true"\]/);
+  // 볼록 규칙의 인자는 클래스 또는 속성 하나와 선택적 button 요소를 가진다.
+  for (const selector of raisedList) {
+    assert.match(selector, /^(?:\.[\w-]+|\[[\w-]+\])(?: button)?(?::where\(:enabled\))?$/);
+  }
+  assert.ok(css.indexOf(recessed) < css.indexOf(raised), "뒤에 선언된 볼록보다 오목의 특이도가 높다");
   assert.match(rule('html[data-theme="neumorphic"] .chat-form-row'), /box-shadow:\s*var\(--shadow-recessed\)/);
   // 입력칸도 오목이다. 채팅 입력칸은 .ask-input을 함께 달아 --shadow-input(음각양각에서 오목)을 받고,
   // 그 그림자를 다른 값으로 덮는 규칙이 없어야 한다.

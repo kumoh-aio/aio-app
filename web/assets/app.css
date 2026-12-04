@@ -888,6 +888,15 @@ html[data-theme="neumorphic"] .chat-send {
 }
 
 /* 졸업 요건 진단(기본판). 뉴모피즘판은 그래프 홈을 음각, 요건 카드를 양각으로 덮어쓴다. */
+#graduation-login-root:empty {
+  display: none;
+}
+
+#graduation-login-root:not([hidden]):has(> :not([hidden]))
+  + #graduation-root:not([hidden]):has(> :not([hidden])) {
+  margin-block-start: var(--gap);
+}
+
 .grad-result {
   display: grid;
   gap: 24px;
@@ -1113,6 +1122,21 @@ html[data-theme="neumorphic"] .grad-bar {
 }
 
 /* 학사일정. 카드·상태·빈 상태·보조 버튼은 공통 규칙을 그대로 쓴다. */
+#calendar-root,
+.calendar-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+
+#calendar-root > .button-secondary {
+  justify-self: start;
+}
+
+.calendar-list:empty {
+  display: none;
+}
+
 .calendar-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1122,7 +1146,7 @@ html[data-theme="neumorphic"] .grad-bar {
 
 .calendar-list {
   display: grid;
-  gap: 10px;
+  gap: var(--gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1245,6 +1269,8 @@ html[data-theme="neumorphic"] .grad-bar {
   --calendar-bar-rows: 3;
   display: grid;
   margin: 0;
+  /* 7열과 평면 외곽선에 모자라는 폭만큼 좌우 여백을 줄인다. */
+  margin-inline: min(0px, calc((100% - 7 * var(--touch) - 2px) / 2));
   overflow-x: auto;
   background: var(--surface-card);
   border: 1px solid var(--calendar-line);
@@ -1399,10 +1425,14 @@ html[data-theme="neumorphic"] .grad-bar {
 
 .calendar-day-list {
   display: grid;
-  gap: 10px;
+  gap: var(--gap);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.calendar-day-list > h4 {
+  margin: 0;
 }
 
 @media (max-width: 600px) {
@@ -1419,14 +1449,6 @@ html[data-theme="neumorphic"] .grad-bar {
     align-items: center;
     min-height: calc(var(--touch) + 6px);
     padding: 4px 0;
-  }
-}
-
-/* 320px 화면에서도 7열이 44px 이상이 되도록 본문 좌우 여백 밖까지 격자를 편다. */
-@media (max-width: 380px) {
-  .calendar-month {
-    margin-inline: calc(var(--gap) * -1);
-    border-inline-width: 0;
   }
 }
 
@@ -1573,9 +1595,23 @@ html[data-theme="neumorphic"] .chat-form-row {
 }
 
 html[data-theme="neumorphic"] .calendar-month {
-  border-color: transparent;
+  border-width: 0;
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
+}
+
+html[data-theme="neumorphic"] .calendar-week + .calendar-week,
+html[data-theme="neumorphic"] .calendar-day,
+html[data-theme="neumorphic"] .calendar-week > [role="columnheader"] + [role="columnheader"] {
+  border-width: 0;
+}
+
+html[data-theme="neumorphic"] .calendar-day {
+  border-radius: var(--radius-control);
+}
+
+html[data-theme="neumorphic"] .calendar-day.is-weekend {
+  background: transparent;
 }
 
 html[data-theme="neumorphic"] .calendar-day.is-selected {
@@ -1593,6 +1629,11 @@ html[data-theme="neumorphic"] .calendar-viewswitch {
 
 html[data-theme="neumorphic"] .calendar-viewswitch button:nth-child(n) {
   border-radius: var(--radius-control);
+}
+
+html[data-theme="neumorphic"] .button-secondary {
+  border: 0;
+  box-shadow: var(--shadow-raised);
 }
 
 html[data-theme="neumorphic"] :is(
