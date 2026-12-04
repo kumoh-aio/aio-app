@@ -1889,20 +1889,17 @@ html[data-theme="neumorphic"] :is(
 .mode-group[data-indicator="ready"]::before {
   opacity: 1;
   transition: left var(--indicator-duration) var(--indicator-ease),
-    right var(--indicator-duration) var(--indicator-ease),
-    border-color var(--indicator-duration) ease-out;
+    right var(--indicator-duration) var(--indicator-ease);
 }
 
 .mode-group[data-indicator="ready"][data-indicator-dir="forward"]::before {
   transition: left var(--indicator-trail) var(--indicator-ease) var(--indicator-lag),
-    right var(--indicator-duration) var(--indicator-ease),
-    border-color var(--indicator-duration) ease-out;
+    right var(--indicator-duration) var(--indicator-ease);
 }
 
 .mode-group[data-indicator="ready"][data-indicator-dir="back"]::before {
   transition: left var(--indicator-duration) var(--indicator-ease),
-    right var(--indicator-trail) var(--indicator-ease) var(--indicator-lag),
-    border-color var(--indicator-duration) ease-out;
+    right var(--indicator-trail) var(--indicator-ease) var(--indicator-lag);
 }
 
 html[data-theme="neumorphic"] .mode-group[data-indicator="ready"]::before {
@@ -1941,20 +1938,17 @@ html[data-theme="neumorphic"] .mode-group[data-indicator="ready"]::before {
 .tab-bar[data-indicator="ready"]::before {
   opacity: 1;
   transition: left var(--indicator-duration) var(--indicator-ease),
-    right var(--indicator-duration) var(--indicator-ease),
-    border-color var(--indicator-duration) ease-out;
+    right var(--indicator-duration) var(--indicator-ease);
 }
 
 .tab-bar[data-indicator="ready"][data-indicator-dir="forward"]::before {
   transition: left var(--indicator-trail) var(--indicator-ease) var(--indicator-lag),
-    right var(--indicator-duration) var(--indicator-ease),
-    border-color var(--indicator-duration) ease-out;
+    right var(--indicator-duration) var(--indicator-ease);
 }
 
 .tab-bar[data-indicator="ready"][data-indicator-dir="back"]::before {
   transition: left var(--indicator-duration) var(--indicator-ease),
-    right var(--indicator-trail) var(--indicator-ease) var(--indicator-lag),
-    border-color var(--indicator-duration) ease-out;
+    right var(--indicator-trail) var(--indicator-ease) var(--indicator-lag);
 }
 
 html[data-theme="neumorphic"] .tab-bar[data-indicator="ready"]::before {
