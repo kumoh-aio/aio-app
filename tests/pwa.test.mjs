@@ -166,7 +166,7 @@ test("more view replaces the empty card with static Android Chrome and iOS Safar
 test("install guide styles reuse theme variables without new colors", () => {
   const css = read("web/assets/app.css").toString();
   const block = css.match(/\.more \{[\s\S]*?(?=@media \(max-width: 380px\))/)?.[0] ?? "";
-  assert.match(block, /\.install-card \{[^}]*border-left: 4px solid var\(--color-sky\)/);
+  // 장식 띠(border-left)가 없어졌는지는 appearance.test.mjs가 확인한다.
   assert.match(block, /\.install-lead,\s*\.install-note \{[^}]*color: var\(--color-text-muted\)/);
   assert.doesNotMatch(block, /#[0-9a-f]{3,6}\b/i, "colors come from :root variables");
 });

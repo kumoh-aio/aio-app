@@ -1,9 +1,9 @@
 const settings = {
   color: { key: "aio.appearance.color.v1", values: ["system", "light", "dark"] },
-  effect: { key: "aio.appearance.effect.v1", values: ["basic", "neumorphic"] },
+  effect: { key: "aio.appearance.effect.v1", values: ["neumorphic", "basic"] },
 };
 
-const themeColors = { light: "#F5F8FC", dark: "#0B1626" };
+const themeColors = { light: "#E7ECF4", dark: "#1B2432" };
 
 function restore(storage, { key, values }) {
   try {
@@ -23,6 +23,18 @@ export function mountAppearance({ doc, storage }) {
   const root = doc.documentElement;
   const inputs = doc.querySelectorAll("input[data-appearance]");
   const meta = doc.querySelectorAll('meta[name="theme-color"]');
+  const toggle = doc.getElementById("theme-toggle");
+  const systemDark = doc.defaultView?.matchMedia?.("(prefers-color-scheme: dark)");
+
+  function nextColor() {
+    const dark = selected.color === "system" ? systemDark?.matches : selected.color === "dark";
+    return dark ? "light" : "dark";
+  }
+
+  function renderToggle() {
+    toggle?.setAttribute("aria-label", nextColor() === "light"
+      ? "라이트 모드로 바꾸기" : "다크 모드로 바꾸기");
+  }
 
   function render() {
     root.setAttribute("data-color-mode", selected.color);
@@ -39,21 +51,30 @@ export function mountAppearance({ doc, storage }) {
       input.checked = selected[input.getAttribute("data-appearance")] === input.value;
       input.setAttribute("aria-checked", String(input.checked));
     }
+    renderToggle();
+  }
+
+  function select(kind, value) {
+    selected[kind] = value;
+    render();
+    try {
+      storage?.setItem(settings[kind].key, value);
+    } catch {
+      // 저장에 실패해도 이번 화면에서는 선택을 유지한다.
+    }
   }
 
   for (const input of inputs) {
     const kind = input.getAttribute("data-appearance");
     input.addEventListener("change", () => {
       if (!input.checked) return;
-      selected[kind] = input.value;
-      render();
-      try {
-        storage?.setItem(settings[kind].key, input.value);
-      } catch {
-        // 저장에 실패해도 이번 화면에서는 선택을 유지한다.
-      }
+      select(kind, input.value);
     });
   }
 
+  toggle?.addEventListener("click", () => select("color", nextColor()));
+  systemDark?.addEventListener?.("change", () => {
+    if (selected.color === "system") renderToggle();
+  });
   render();
 }

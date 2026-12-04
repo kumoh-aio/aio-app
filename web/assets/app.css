@@ -2,40 +2,41 @@
 :root {
   --color-navy: #0A2540;
   --color-school-blue: #005B96;
-  --color-sky-text: #0071A4;
-  --color-sky: #00A3D9;
+  --color-sky-text: var(--color-school-blue);
+  --color-sky: var(--color-school-blue);
   --color-yellow: #FFD100;
   --color-coral: #FF7A59;
-  --color-paper: #F5F8FC;
-  --color-surface: #FFFFFF;
-  --color-raised: #FFFFFF;
-  --color-text: #0A2540;
-  --color-text-muted: #4A5D75;
+  --color-paper: #E7ECF4;
+  --color-surface: var(--color-paper);
+  --color-raised: var(--color-paper);
+  --color-text: #16253B;
+  --color-text-muted: #4E5F78;
   --color-on-accent: #FFFFFF;
-  --color-border: #D5E1EB;
+  --color-border: #C4D0E1;
   --color-control-border: #6E8098;
   --color-success: #0F7A43;
   --color-warn: #9A5B00;
   --color-error: #C62F2F;
-  --color-cal-weekend: #F2F6FA;
-  --color-cal-enroll-bg: #E3F0FB;
-  --color-cal-enroll-ink: #0B4F8A;
+  --color-cal-weekend: #DCE5F0;
+  --color-cal-enroll-bg: #D8E8F5;
+  --color-cal-enroll-ink: var(--color-school-blue);
   --color-cal-exam-bg: #FFE9E2;
   --color-cal-exam-ink: #9A3412;
   --color-cal-holiday-bg: #FDE4E4;
   --color-cal-holiday-ink: #A11D1D;
   --color-cal-register-bg: #FFF4C2;
   --color-cal-register-ink: #6B4E00;
-  --color-cal-other-bg: #EEF2F6;
-  --color-cal-other-ink: #3A4B60;
+  --color-cal-other-bg: var(--color-paper);
+  --color-cal-other-ink: var(--color-text-muted);
 
   --surface-card: var(--color-raised);
   --surface-input: var(--color-surface);
-  --shadow-card: 0 1px 3px rgba(10, 37, 64, 0.08), 0 4px 12px rgba(10, 37, 64, 0.06);
+  --shadow-card: none;
   --shadow-input: none;
   --shadow-guided: none;
-  --shadow-raised: 6px 6px 14px rgba(10,37,64,.16), -6px -6px 14px rgba(255,255,255,.9);
-  --shadow-recessed: inset 3px 3px 7px rgba(10,37,64,.14), inset -3px -3px 7px rgba(255,255,255,.85);
+  --shadow-raised: 6px 6px 14px rgba(140,156,186,.55), -6px -6px 14px rgba(255,255,255,.95);
+  --shadow-recessed: inset 4px 4px 9px rgba(140,156,186,.6), inset -4px -4px 9px rgba(255,255,255,.95);
+  --border-control: 1px solid var(--color-control-border);
   --border-card: 1px solid var(--color-border);
 
   --radius-card: 16px;
@@ -51,70 +52,68 @@
 
   --font-body: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Noto Sans KR", system-ui, sans-serif;
 
+  --sun-display: none;
+  --moon-display: block;
   color-scheme: light;
 }
 
 :root[data-color-mode="dark"] {
+  --sun-display: block;
+  --moon-display: none;
   color-scheme: dark;
-  --color-paper: #0B1626;
-  --color-surface: #13233A;
-  --color-raised: #1A2B44;
-  --color-text: #E8EEF6;
-  --color-text-muted: #9DB0C7;
-  --color-school-blue: #3DB8E8;
-  --color-sky-text: #3DB8E8;
-  --color-on-accent: var(--color-navy);
+  --color-paper: #1B2432;
+  --color-text: #E6ECF5;
+  --color-text-muted: #A3B2C7;
+  --color-school-blue: #5CC4F0;
+  --color-on-accent: var(--color-paper);
   --color-coral: #FF8F73;
   --color-success: #4ADE80;
   --color-warn: #FBBF24;
   --color-error: #F87171;
-  --color-border: #35475F;
-  --color-cal-weekend: #1F3350;
-  --color-cal-enroll-bg: #12345A;
-  --color-cal-enroll-ink: #A8D4FF;
+  --color-border: #39495F;
+  --color-cal-weekend: #243044;
+  --color-cal-enroll-bg: #243B50;
+  --color-cal-enroll-ink: var(--color-school-blue);
   --color-cal-exam-bg: #4A2419;
   --color-cal-exam-ink: #FFC2AF;
   --color-cal-holiday-bg: #4A1C1F;
   --color-cal-holiday-ink: #FFB4B4;
   --color-cal-register-bg: #3D3310;
   --color-cal-register-ink: #FFE07A;
-  --color-cal-other-bg: #24364F;
-  --color-cal-other-ink: #D3DEEA;
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, .24);
-  --shadow-raised: 6px 6px 14px rgba(0,0,0,.45), -6px -6px 14px rgba(255,255,255,.05);
-  --shadow-recessed: inset 3px 3px 8px rgba(0,0,0,.5), inset -3px -3px 8px rgba(120,160,210,.08);
+  --color-cal-other-bg: var(--color-paper);
+  --color-cal-other-ink: var(--color-text-muted);
+  --shadow-raised: 6px 6px 14px rgba(6,10,18,.62), -6px -6px 14px rgba(62,78,104,.34);
+  --shadow-recessed: inset 4px 4px 9px rgba(6,10,18,.66), inset -4px -4px 9px rgba(62,78,104,.38);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-color-mode="light"]) {
+    --sun-display: block;
+    --moon-display: none;
     color-scheme: dark;
-    --color-paper: #0B1626;
-    --color-surface: #13233A;
-    --color-raised: #1A2B44;
-    --color-text: #E8EEF6;
-    --color-text-muted: #9DB0C7;
-    --color-school-blue: #3DB8E8;
-    --color-sky-text: #3DB8E8;
-    --color-on-accent: var(--color-navy);
+    --color-paper: #1B2432;
+    --color-text: #E6ECF5;
+    --color-text-muted: #A3B2C7;
+    --color-school-blue: #5CC4F0;
+    --color-on-accent: var(--color-paper);
     --color-coral: #FF8F73;
     --color-success: #4ADE80;
     --color-warn: #FBBF24;
     --color-error: #F87171;
-    --color-border: #35475F;
-    --color-cal-weekend: #1F3350;
-    --color-cal-enroll-bg: #12345A;
-    --color-cal-enroll-ink: #A8D4FF;
+    --color-border: #39495F;
+    --color-cal-weekend: #243044;
+    --color-cal-enroll-bg: #243B50;
+    --color-cal-enroll-ink: var(--color-school-blue);
     --color-cal-exam-bg: #4A2419;
     --color-cal-exam-ink: #FFC2AF;
     --color-cal-holiday-bg: #4A1C1F;
     --color-cal-holiday-ink: #FFB4B4;
     --color-cal-register-bg: #3D3310;
     --color-cal-register-ink: #FFE07A;
-    --color-cal-other-bg: #24364F;
-    --color-cal-other-ink: #D3DEEA;
-    --shadow-card: 0 1px 3px rgba(0, 0, 0, .24);
-    --shadow-raised: 6px 6px 14px rgba(0,0,0,.45), -6px -6px 14px rgba(255,255,255,.05);
-    --shadow-recessed: inset 3px 3px 8px rgba(0,0,0,.5), inset -3px -3px 8px rgba(120,160,210,.08);
+    --color-cal-other-bg: var(--color-paper);
+    --color-cal-other-ink: var(--color-text-muted);
+    --shadow-raised: 6px 6px 14px rgba(6,10,18,.62), -6px -6px 14px rgba(62,78,104,.34);
+    --shadow-recessed: inset 4px 4px 9px rgba(6,10,18,.66), inset -4px -4px 9px rgba(62,78,104,.38);
   }
 }
 
@@ -161,8 +160,11 @@ a {
   top: 0;
   z-index: 2;
   padding: calc(env(safe-area-inset-top, 0px) + 12px) var(--gap) 12px;
-  background: var(--color-navy);
-  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--color-paper);
 }
 
 .app-title {
@@ -172,7 +174,30 @@ a {
 }
 
 .app-name {
-  color: var(--color-yellow);
+  color: var(--color-school-blue);
+}
+
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--touch);
+  width: var(--touch);
+  height: var(--touch);
+  padding: 0;
+  background: var(--surface-card);
+  border: var(--border-control);
+  border-radius: 50%;
+  box-shadow: var(--shadow-card);
+  color: var(--color-school-blue);
+  cursor: pointer;
+}
+
+.theme-icon-sun {
+  display: var(--sun-display);
+}
+
+.theme-icon-moon {
+  display: var(--moon-display);
 }
 
 .app-sub {
@@ -218,7 +243,6 @@ a {
   display: grid;
   gap: 10px;
   padding: var(--gap);
-  border-top: 4px solid var(--color-sky);
 }
 
 .ask-label {
@@ -231,7 +255,7 @@ a {
   padding: 12px;
   resize: vertical;
   background: var(--surface-input);
-  border: 1px solid var(--color-control-border);
+  border: var(--border-control);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-input);
 }
@@ -242,6 +266,10 @@ a {
 
 .ask-input[aria-invalid="true"] {
   border-color: var(--color-error);
+}
+
+.ask-input[aria-invalid="true"]:not(:focus-visible) {
+  outline: 1px solid var(--color-error);
 }
 
 .field-error {
@@ -264,7 +292,8 @@ a {
   display: inline-flex;
   padding: 3px;
   background: var(--color-paper);
-  border: 1px solid var(--color-control-border);
+  border: var(--border-control);
+  box-shadow: var(--shadow-input);
   border-radius: var(--radius-pill);
 }
 
@@ -282,15 +311,9 @@ a {
 }
 
 .mode-button[aria-pressed="true"] {
-  background: var(--color-school-blue);
+  background: var(--color-surface);
   border-color: var(--color-school-blue);
-  color: var(--color-on-accent);
-}
-
-.mode-deep[aria-pressed="true"] {
-  background: var(--color-yellow);
-  border-color: var(--color-navy);
-  color: var(--color-navy);
+  color: var(--color-school-blue);
 }
 
 .button-primary,
@@ -299,10 +322,19 @@ a {
   padding: 0 20px;
   border-radius: var(--radius-control);
   font-weight: 700;
+  box-shadow: var(--shadow-card);
   cursor: pointer;
 }
 
 .button-primary {
+  background: var(--surface-card);
+  border: var(--border-control);
+  box-shadow: var(--shadow-card);
+  color: var(--color-school-blue);
+}
+
+.ask-card .button-primary,
+.chat-send.button-primary {
   background: var(--color-school-blue);
   border: 0;
   color: var(--color-on-accent);
@@ -350,10 +382,9 @@ a {
   min-height: 72px;
   padding: 10px 6px;
   background: var(--surface-card);
-  border: var(--border-card);
+  border: var(--border-control);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
-  border-color: var(--color-control-border);
   color: var(--color-text);
   font-size: 14px;
   font-weight: 600;
@@ -371,11 +402,10 @@ a {
   min-height: var(--touch);
   padding: 10px 14px;
   background: var(--surface-card);
-  border: var(--border-card);
-  border-color: var(--color-control-border);
-  border-left: 4px solid var(--color-sky);
+  border: var(--border-control);
   border-radius: var(--radius-control);
   text-align: left;
+  box-shadow: var(--shadow-card);
   cursor: pointer;
 }
 
@@ -383,7 +413,7 @@ a {
   display: grid;
   gap: 2px;
   min-height: var(--touch);
-  border-color: var(--color-control-border);
+  border: var(--border-control);
   padding: 12px 14px;
   text-decoration: none;
 }
@@ -417,9 +447,11 @@ a {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   min-height: var(--tab-height);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  gap: 4px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
   background: var(--color-surface);
-  border-top: 1px solid var(--color-control-border);
+  border: var(--border-card);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
 
 .tab {
@@ -433,12 +465,13 @@ a {
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
-  border-top: 3px solid transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
 }
 
 .tab[aria-current="page"] {
   color: var(--color-school-blue);
-  border-top-color: var(--color-school-blue);
+  border-color: var(--color-school-blue);
 }
 .visually-hidden {
   position: absolute;
@@ -479,7 +512,7 @@ a {
   min-height: var(--touch);
   padding: 0 12px;
   background: var(--surface-input);
-  border: 1px solid var(--color-control-border);
+  border: var(--border-control);
   border-radius: var(--radius-control);
   color: var(--color-text);
   font: inherit;
@@ -520,7 +553,6 @@ a {
   display: grid;
   gap: 8px;
   padding: 14px var(--gap);
-  border-left: 4px solid var(--color-sky);
 }
 
 /* 안내(guided) 답은 근거 카드가 아니라 일반 말풍선이다. 카드 그림자와 강조선을 걷어 낸다. */
@@ -532,10 +564,6 @@ a {
   border: var(--border-card);
   border-radius: var(--radius-card) var(--radius-card) var(--radius-card) 4px;
   box-shadow: var(--shadow-guided);
-}
-
-.answer-card[data-status="failed"] {
-  border-left-color: var(--color-error);
 }
 
 .answer-body,
@@ -643,7 +671,6 @@ a {
 .citation-snippet {
   margin: 0;
   padding-left: 10px;
-  border-left: 3px solid var(--color-yellow);
   color: var(--color-text-muted);
   font-size: 14px;
   white-space: pre-wrap;
@@ -828,7 +855,6 @@ html[data-theme="neumorphic"] .chat-send {
   gap: 12px;
   justify-items: center;
   padding: var(--gap);
-  border-top: 4px solid var(--color-sky);
 }
 
 .grad-summary .section-title {
@@ -906,9 +932,8 @@ html[data-theme="neumorphic"] .chat-send {
 }
 
 .grad-badge[data-status="met"] {
-  background: var(--color-sky);
-  border-color: var(--color-sky);
-  color: var(--color-navy);
+  border-color: var(--color-school-blue);
+  color: var(--color-school-blue);
 }
 
 .grad-badge[data-status="short"] {
@@ -971,14 +996,6 @@ html[data-theme="neumorphic"] .chat-send {
   padding: 12px 14px;
 }
 
-.grad-unmet {
-  border-left: 4px solid var(--color-yellow);
-}
-
-.grad-recommend {
-  border-left: 4px solid var(--color-sky);
-}
-
 .grad-item-head {
   display: flex;
   flex-wrap: wrap;
@@ -1025,6 +1042,11 @@ html[data-theme="neumorphic"] .chat-send {
   border-radius: var(--radius-pill);
 }
 
+html[data-theme="neumorphic"] .grad-bar {
+  background: var(--color-paper);
+  box-shadow: var(--shadow-recessed);
+}
+
 .grad-bar-fill {
   height: 100%;
   background: var(--color-school-blue);
@@ -1063,7 +1085,6 @@ html[data-theme="neumorphic"] .chat-send {
   display: grid;
   gap: 6px;
   padding: 12px 14px;
-  border-left: 4px solid var(--color-sky);
 }
 
 [data-demo-form] :is(select, button),
@@ -1072,7 +1093,7 @@ html[data-theme="neumorphic"] .chat-send {
   min-height: var(--touch);
   padding: 0 10px;
   background: var(--surface-input);
-  border: 1px solid var(--color-control-border);
+  border: var(--border-control);
   border-radius: var(--radius-control);
   color: var(--color-text);
   font: inherit;
@@ -1100,7 +1121,7 @@ html[data-theme="neumorphic"] .chat-send {
   min-height: var(--touch);
   padding: 0 14px;
   background: var(--surface-input);
-  border: 1px solid var(--color-control-border);
+  border: var(--border-control);
   border-radius: var(--radius-control);
   color: var(--color-text);
   font: inherit;
@@ -1120,9 +1141,9 @@ html[data-theme="neumorphic"] .chat-send {
 }
 
 .calendar-viewswitch button[aria-pressed="true"] {
-  background: var(--color-school-blue);
+  background: var(--color-surface);
   border-color: var(--color-school-blue);
-  color: var(--color-on-accent);
+  color: var(--color-school-blue);
   font-weight: 700;
 }
 
@@ -1220,8 +1241,8 @@ html[data-theme="neumorphic"] .chat-send {
 }
 
 .calendar-day.is-today > :first-child:not(.calendar-dots, .calendar-more) {
-  background: var(--color-school-blue);
-  color: var(--color-on-accent);
+  color: var(--color-school-blue);
+  box-shadow: inset 0 0 0 1px var(--color-school-blue);
   font-weight: 700;
 }
 
@@ -1309,10 +1330,6 @@ html[data-theme="neumorphic"] .chat-send {
   list-style: none;
 }
 
-.calendar-event[class*="calendar-cat-"] {
-  border-left-color: var(--cal-ink);
-}
-
 @media (max-width: 600px) {
   .calendar-bars,
   .calendar-more {
@@ -1377,8 +1394,9 @@ html[data-theme="neumorphic"] .chat-send {
   min-width: var(--touch);
   padding: 4px 8px;
   background: var(--surface-input);
-  border: 1px solid var(--color-control-border);
+  border: var(--border-control);
   border-radius: var(--radius-control);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
 }
 
@@ -1391,14 +1409,8 @@ html[data-theme="neumorphic"] .chat-send {
 
 .appearance-option:has(input:checked) {
   border-color: var(--color-school-blue);
-  background: var(--color-school-blue);
-  color: var(--color-on-accent);
-}
-
-.appearance-option input:checked {
-  accent-color: var(--color-on-accent);
-  --focus-offset: 0px;
-  --focus-color: var(--color-on-accent);
+  background: var(--color-surface);
+  color: var(--color-school-blue);
 }
 
 .install-lead,
@@ -1415,7 +1427,6 @@ html[data-theme="neumorphic"] .chat-send {
   display: grid;
   gap: 8px;
   padding: 14px var(--gap);
-  border-left: 4px solid var(--color-sky);
 }
 
 .install-title {
@@ -1432,7 +1443,8 @@ html[data-theme="neumorphic"] .chat-send {
 }
 
 html[data-theme="neumorphic"] {
-  --border-card: 1px solid var(--color-control-border);
+  --border-card: 0;
+  --border-control: 0;
   --shadow-card: var(--shadow-raised);
   --shadow-guided: var(--shadow-raised);
   --shadow-input: var(--shadow-recessed);
@@ -1448,9 +1460,27 @@ html[data-theme="neumorphic"] :is(
   .calendar-controls select,
   .calendar-viewswitch button[aria-pressed="true"],
   .mode-group:not([data-indicator="ready"]) .mode-button[aria-pressed="true"],
-  .appearance-option:has(input:checked)
+  .appearance-option:has(input:checked),
+  .tab[aria-current="page"]
 ) {
   box-shadow: var(--shadow-recessed);
+}
+
+html[data-theme="neumorphic"] .mode-button[aria-pressed="true"],
+html[data-theme="neumorphic"] .tab[aria-current="page"] {
+  border-color: transparent;
+}
+
+html[data-theme="neumorphic"] :is(
+  .theme-toggle, .tile, .faq-item, .campus-link, .button-primary,
+  .button-secondary, .chat-send, .appearance-option, .tab
+):active {
+  box-shadow: var(--shadow-recessed);
+}
+
+.appearance-option:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
 }
 
 @media (max-width: 380px) {
@@ -1560,8 +1590,7 @@ html[data-theme="neumorphic"] :is(
 }
 
 .handwriting-pad [data-handwriting-action="insert"] {
-  background: var(--color-school-blue);
-  color: var(--color-on-accent);
+  color: var(--color-school-blue);
 }
 
 .handwriting-pad [data-handwriting-action="insert"]:disabled {
@@ -1633,29 +1662,11 @@ html[data-theme="neumorphic"] :is(
 }
 
 .release-update .release-update-download {
-  background: var(--color-school-blue);
-  color: var(--color-on-accent);
+  color: var(--color-school-blue);
 }
 
-/* 선택 표시. 답변 모드 세그먼트(.mode-group)와 아래 탭(.tab-bar)이 컨테이너의 ::before 하나를 움직인다.
-   JS가 컨테이너에 --indicator-left·--indicator-right(안쪽 경계에서 표식 왼쪽·오른쪽 끝까지의 px, CSS left·right와
-   같은 뜻)와 data-indicator(instant | ready), data-indicator-dir(forward = 오른쪽으로, back = 왼쪽으로)를 넣는다.
-   data-indicator가 없으면 ::before를 만들지 않아 지금 모양 그대로다. instant도 버튼 채움과 탭 위 선은 그대로 두고,
-   보이지 않는 표식만 좌표에 미리 놓는다. ready가 되면 기존 강조를 표식으로 옮기고 그 자리에서 전환을 시작한다.
-   가는 쪽 모서리는 바로 --indicator-duration 동안, 반대쪽 모서리는 --indicator-lag 지연 뒤 --indicator-trail 동안
-   움직여 표식이 늘어났다가 줄어든다(지연 + 시간 260ms). 방향은 JS가 지금 그려진 표식 위치로 정한다.
-   방향이 어긋나도 표식이 사라지지 않게 지연을 짧게(40ms) 두고 min-width를 안전망으로 둔다.
-   전환 중에는 표식이 새로 고른 버튼 아래에 아직 없으므로, 표식은 면 색 채움과 2px 경계로 그리고
-   버튼 글자는 바탕(--color-paper)과 표식(--color-surface) 어느 쪽 위에서도 4.5:1인 색만 쓴다.
-   움직이는 2px 좌우 경계가 같은 색 글자 뒤를 지나가므로, ready 버튼 글자에는 표식 채움색 1px 테두리를 둘러
-   획과 경계선 사이를 띄운다. 글자는 늘 채움색 위에 놓인 것과 같은 대비가 된다.
-   .tab-bar는 position: fixed다. fixed도 relative처럼 절대 위치 ::before의 기준 상자(padding 상자)이므로
-   래퍼 없이 고정된 탭 막대 안에서 표식을 그린다. relative로 덮으면 화면 아래 고정이 풀린다.
-   min-width 24px은 남은 안전망이다(안착 폭은 버튼 44px·탭 64px 이상이라 영향이 없다).
-   방향은 JS가 지금 그려진 표식 위치를 기준으로 정한다.
-   움직임 줄이기는 앞쪽 전역 규칙(*::before transition: none !important)이 끈다. */
-.mode-group,
-.tab-bar {
+/* 답변 모드 선택 표시는 두 모서리의 전환 시간을 달리해 움직인다. */
+.mode-group {
   --indicator-duration: 200ms;
   --indicator-lag: 40ms;
   --indicator-trail: 220ms;
@@ -1664,39 +1675,28 @@ html[data-theme="neumorphic"] :is(
 
 /* 감쇠비 0.8 스프링을 5~10% 간격으로 뽑은 값. 넘침은 1.5% 안이라 세그먼트 안쪽 여백 3px을 벗어나지 않는다. */
 @supports (transition-timing-function: linear(0, 1)) {
-  .mode-group,
-  .tab-bar {
+  .mode-group {
     --indicator-ease: linear(0, 0.096 5%, 0.291 10%, 0.498 15%, 0.676 20%, 0.81 25%, 0.903 30%, 0.961 35%,
       0.993 40%, 1.009 45%, 1.015 50%, 1.015 55%, 1.012 60%, 1.006 70%, 1.002 80%, 1);
   }
 }
 
-.mode-group[data-indicator]::before,
-.tab-bar[data-indicator]::before {
+.mode-group[data-indicator]::before {
   content: "";
   position: absolute;
+  top: 3px;
+  bottom: 3px;
   left: var(--indicator-left, 0px);
   right: var(--indicator-right, 0px);
   min-width: 24px;
+  background: var(--color-surface);
+  border: 2px solid var(--color-school-blue);
+  border-radius: var(--radius-pill);
   z-index: -1;
   pointer-events: none;
   opacity: 0;
 }
 
-.mode-group[data-indicator]::before {
-  top: 3px;
-  bottom: 3px;
-  background: var(--color-surface);
-  border: 2px solid var(--color-school-blue);
-  border-radius: var(--radius-pill);
-}
-
-.mode-group[data-indicator]:has(.mode-deep[aria-pressed="true"])::before {
-  border-color: var(--color-text);
-}
-
-/* instant와 ready를 오갈 때 버튼 채움(파랑↔투명)과 글자색(흰색↔파랑)이 150ms 동안 섞이면 중간 대비가 떨어진다.
-   표식이 붙은 세그먼트에서는 버튼 자체 전환을 끄고 두 상태를 한 번에 바꾼다. 움직임은 표식 하나가 맡는다. */
 .mode-group[data-indicator] .mode-button {
   transition: none;
 }
@@ -1712,43 +1712,27 @@ html[data-theme="neumorphic"] :is(
   color: var(--color-school-blue);
 }
 
-.mode-group[data-indicator="ready"] .mode-deep[aria-pressed="true"] {
-  color: var(--color-text);
-}
-
-.tab-bar[data-indicator]::before {
-  top: 0;
-  height: 3px;
-  background: var(--color-school-blue);
-}
-
-.tab-bar[data-indicator="ready"] .tab[aria-current="page"] {
-  border-top-color: transparent;
-}
-
-.mode-group[data-indicator="ready"]::before,
-.tab-bar[data-indicator="ready"]::before {
+.mode-group[data-indicator="ready"]::before {
   opacity: 1;
   transition: left var(--indicator-duration) var(--indicator-ease),
     right var(--indicator-duration) var(--indicator-ease),
     border-color var(--indicator-duration) ease-out;
 }
 
-.mode-group[data-indicator="ready"][data-indicator-dir="forward"]::before,
-.tab-bar[data-indicator="ready"][data-indicator-dir="forward"]::before {
+.mode-group[data-indicator="ready"][data-indicator-dir="forward"]::before {
   transition: left var(--indicator-trail) var(--indicator-ease) var(--indicator-lag),
     right var(--indicator-duration) var(--indicator-ease),
     border-color var(--indicator-duration) ease-out;
 }
 
-.mode-group[data-indicator="ready"][data-indicator-dir="back"]::before,
-.tab-bar[data-indicator="ready"][data-indicator-dir="back"]::before {
+.mode-group[data-indicator="ready"][data-indicator-dir="back"]::before {
   transition: left var(--indicator-duration) var(--indicator-ease),
     right var(--indicator-trail) var(--indicator-ease) var(--indicator-lag),
     border-color var(--indicator-duration) ease-out;
 }
 
 html[data-theme="neumorphic"] .mode-group[data-indicator="ready"]::before {
+  border-color: transparent;
   box-shadow: var(--shadow-recessed);
 }
 
