@@ -1,7 +1,7 @@
 const CACHE_PREFIX = "aio-shell-";
-const CACHE_VERSION = 23;
+const CACHE_VERSION = 24;
 const CACHE_NAME = `${CACHE_PREFIX}v${CACHE_VERSION}`;
-// 이전 판 셸 캐시의 정확한 이름(aio-shell-v0 … v22)만 지운다.
+// CACHE_VERSION보다 낮은 판의 정확한 이름(aio-shell-v0부터 CACHE_VERSION - 1까지)만 지운다.
 // 더 높은 판, v017 같은 다른 표기, 다른 이름은 건드리지 않는다.
 const OLD_SHELL_CACHES = new Set(Array.from({ length: CACHE_VERSION }, (_, version) => `${CACHE_PREFIX}v${version}`));
 const isOldShellCache = (name) => OLD_SHELL_CACHES.has(name);
