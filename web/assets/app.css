@@ -978,6 +978,39 @@ html[data-theme="neumorphic"] .chat-send {
   height: 168px;
 }
 
+html[data-theme="neumorphic"] .grad-ring {
+  isolation: isolate;
+}
+
+html[data-theme="neumorphic"] .grad-ring::before,
+html[data-theme="neumorphic"] .grad-ring::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--color-paper);
+}
+
+/* Match the outer and inner edges of the SVG's 12-unit stroke. */
+html[data-theme="neumorphic"] .grad-ring::before {
+  inset: calc(100% * 2 / 120);
+  box-shadow: var(--shadow-recessed);
+}
+
+html[data-theme="neumorphic"] .grad-ring::after {
+  inset: calc(100% * 14 / 120);
+  box-shadow: var(--shadow-raised);
+}
+
+html[data-theme="neumorphic"] .grad-ring-svg {
+  position: relative;
+}
+
+html[data-theme="neumorphic"] .grad-ring-svg,
+html[data-theme="neumorphic"] .grad-ring-label {
+  z-index: 1;
+}
+
 .grad-ring-svg {
   display: block;
   width: 100%;
@@ -993,6 +1026,10 @@ html[data-theme="neumorphic"] .chat-send {
 
 .grad-ring-track {
   stroke: var(--color-border);
+}
+
+html[data-theme="neumorphic"] .grad-ring-track {
+  stroke: transparent;
 }
 
 .grad-ring-value {
