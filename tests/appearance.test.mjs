@@ -1258,6 +1258,64 @@ test("설계 문서의 색과 입체 효과 표는 라이트·다크 CSS 토큰�
   }
 });
 
+const effectTableColumns = ["토큰", "평면 라이트", "평면 다크", "음각양각 라이트", "음각양각 다크"];
+const effectTableTokens = [
+  "--shadow-card", "--shadow-input", "--shadow-guided", "--surface-card",
+  "--surface-input", "--border-card", "--border-control",
+];
+
+function parseEffectTable(design) {
+  const section = design.split(/^## 입체 효과\r?$/m)[1]?.split(/^## 화면(?:\s|$)/m)[0] ?? "";
+  const header = `| ${effectTableColumns.join(" | ")} |`;
+  const lines = section.split(/\r?\n/);
+  assert.equal(lines.filter((line) => line === header).length, 1, header);
+  const table = lines.slice(lines.indexOf(header) + 1);
+  assert.equal(table.shift(), "| --- | --- | --- | --- | --- |");
+  const end = table.findIndex((line) => !line.startsWith("|"));
+  return (end < 0 ? table : table.slice(0, end)).map((line) => {
+    const row = line.match(/^\| `(--[\w-]+)` \| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \|$/);
+    assert.ok(row, `입체 효과 표 행 형식: ${line}`);
+    return row.slice(1);
+  });
+}
+
+function assertEffectTable(rows, flat, effect) {
+  assert.deepEqual(rows.map(([token]) => token), effectTableTokens);
+  for (const [token, ...values] of rows) {
+    const expected = [flat[token], flat[token], effect[token], effect[token]];
+    values.forEach((value, index) => {
+      assert.equal(value, expected[index], `${token} · ${effectTableColumns[index + 1]}`);
+    });
+  }
+}
+
+test("설계 문서의 입체 효과 5열 표는 카드·입력 CSS 선언과 같다", () => {
+  const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8");
+  const { css, rule } = indicatorCss();
+  const declarations = (body) => [...body.matchAll(/(?:^|[\s;{])(--[\w-]+)\s*:\s*([^;{}]+?)(?=;|\}|$)/g)]
+    .map(([, token, value]) => [token, value.trim()]);
+  const root = declarations(rule(":root"));
+  const overrides = declarations(rule('html[data-theme="neumorphic"]'));
+  const onlyTableTokens = (entries) => entries.filter(([token]) => effectTableTokens.includes(token));
+  // 다크 모드를 비롯한 다른 규칙에서 이 토큰을 다시 선언하면 열을 공유할 수 없다.
+  assert.deepEqual(onlyTableTokens(declarations(css)).sort(), onlyTableTokens([...root, ...overrides]).sort());
+  assertEffectTable(parseEffectTable(design), Object.fromEntries(root), Object.fromEntries([...root, ...overrides]));
+
+  const fixture = Object.fromEntries(effectTableTokens.map((token) => [token, "none"]));
+  const rows = effectTableTokens.map((token) => `| \`${token}\` | \`none\` | \`none\` | \`none\` | \`none\` |`);
+  const check = (body) => {
+    const markdown = [
+      "## 입체 효과", `| ${effectTableColumns.join(" | ")} |`, "| --- | --- | --- | --- | --- |",
+      ...body, "", "## 화면 (가상 화면)",
+    ].join("\n");
+    assertEffectTable(parseEffectTable(markdown), fixture, fixture);
+  };
+  check(rows);
+  assert.throws(() => check(rows.slice(1)), { code: "ERR_ASSERTION" });
+  assert.throws(() => check([...rows, rows[0]]), { code: "ERR_ASSERTION" });
+  assert.throws(() => check([rows[0].replace("`none`", "`0`"), ...rows.slice(1)]), /--shadow-card · 평면 라이트/);
+});
+
 test("움직임 줄이기: 알약·누름 전환과 타일 눌림 축소를 끈다", () => {
   const { css } = indicatorCss();
   const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/g)].map(([, body]) => body).join("\n");

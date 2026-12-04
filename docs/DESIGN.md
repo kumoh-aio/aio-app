@@ -45,6 +45,18 @@
 | 볼록 `--shadow-raised` | `6px 6px 14px rgba(140,156,186,.55), -6px -6px 14px rgba(255,255,255,.95)` | `6px 6px 14px rgba(6,10,18,.62), -6px -6px 14px rgba(62,78,104,.34)` |
 | 오목 `--shadow-recessed` | `inset 4px 4px 9px rgba(140,156,186,.6), inset -4px -4px 9px rgba(255,255,255,.95)` | `inset 4px 4px 9px rgba(6,10,18,.66), inset -4px -4px 9px rgba(62,78,104,.38)` |
 
+| 토큰 | 평면 라이트 | 평면 다크 | 음각양각 라이트 | 음각양각 다크 |
+| --- | --- | --- | --- | --- |
+| `--shadow-card` | `none` | `none` | `var(--shadow-raised)` | `var(--shadow-raised)` |
+| `--shadow-input` | `none` | `none` | `var(--shadow-recessed)` | `var(--shadow-recessed)` |
+| `--shadow-guided` | `none` | `none` | `var(--shadow-raised)` | `var(--shadow-raised)` |
+| `--surface-card` | `var(--color-raised)` | `var(--color-raised)` | `var(--color-raised)` | `var(--color-raised)` |
+| `--surface-input` | `var(--color-surface)` | `var(--color-surface)` | `var(--color-surface)` | `var(--color-surface)` |
+| `--border-card` | `1px solid var(--color-border)` | `1px solid var(--color-border)` | `0` | `0` |
+| `--border-control` | `1px solid var(--color-control-border)` | `1px solid var(--color-control-border)` | `0` | `0` |
+
+라이트와 다크의 표기는 같고 실제 색과 그림자는 `var()`가 가리키는 토큰이 정하며, 음각양각의 두 면 토큰은 `:root` 값을 그대로 물려받는다.
+
 음각양각에서는 홈 타일·카드·아래 탭 막대가 볼록하고, 입력창·선택한 옵션·고른 탭의 알약이 오목하다. 평면에서는 면 경계를 테두리로 표시한다. 움직임 줄이기를 켜면 애니메이션과 전환을 끈다.
 
 홈 바로가기 8칸은 24px 선 아이콘을 36px 원형 받침에 담는다. 음각양각의 라이트·다크에서는 받침에 타일과 같은 면 색과 볼록한 그림자(`--shadow-raised`)를 쓰며, 누르는 동안 타일만 오목해진다. 평면 받침은 배경이 투명하고 테두리와 그림자가 없다.
