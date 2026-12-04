@@ -294,7 +294,12 @@ test("홈은 질문 상자, 바로가기, 많이 묻는 질문, 캠퍼스 바로
   assert.equal(q.shortcuts().length, 8);
   for (const [i, button] of q.shortcuts().entries()) {
     assert.equal(button.children.length, 2);
-    const [icon, label] = button.children;
+    const [badge, label] = button.children;
+    assert.equal(badge.tagName, "SPAN");
+    assert.equal(badge.className, "tile-badge");
+    assert.equal(badge.getAttribute("aria-hidden"), "true");
+    assert.equal(badge.children.length, 1);
+    const [icon] = badge.children;
     assert.equal(icon.tagName, "SVG");
     assert.equal(icon.namespaceURI, SVG_NAMESPACE);
     assert.equal(icon.getAttribute("class"), "tile-icon");
