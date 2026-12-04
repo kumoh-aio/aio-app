@@ -1470,15 +1470,17 @@ function matchAttribute(element, { name, op, value, insensitive }) {
   if (raw === ANY_VALUE) return MAYBE_MATCH;
   const actual = insensitive ? raw.toLowerCase() : raw;
   const wanted = insensitive ? value.toLowerCase() : value;
-  const ok = {
-    "=": actual === wanted,
-    "~=": actual.split(/\s+/).includes(wanted),
-    "|=": actual === wanted || actual.startsWith(`${wanted}-`),
-    "^=": wanted !== "" && actual.startsWith(wanted),
-    "$=": wanted !== "" && actual.endsWith(wanted),
-    "*=": wanted !== "" && actual.includes(wanted),
-  }[op];
-  return ok ? MATCH : NO_MATCH;
+  const test = (a, w) => ({
+    "=": a === w,
+    "~=": a.split(/\s+/).includes(w),
+    "|=": a === w || a.startsWith(`${w}-`),
+    "^=": w !== "" && a.startsWith(w),
+    "$=": w !== "" && a.endsWith(w),
+    "*=": w !== "" && a.includes(w),
+  }[op]);
+  if (test(actual, wanted)) return MATCH;
+  // HTML은 type 같은 일부 속성값을 대소문자 없이 비교한다. 어느 속성인지 따로 두지 않고, 대소문자만 다르면 '알 수 없음'으로 본다.
+  return test(actual.toLowerCase(), wanted.toLowerCase()) ? MAYBE_MATCH : NO_MATCH;
 }
 
 function matchPseudo(chain, index, { name, arg }) {
@@ -1530,7 +1532,10 @@ function modeModel(css = indicatorCss().css) {
   // 이 모형이 풀지 않는 표기는 건너뛰지 않고 실패한다. 이스케이프(\)는 같은 이름을 다른 글자로 쓰게 하고,
   // @import는 모형 밖 파일을, @layer는 다른 우선순위 층을 들여온다. app.css는 지금 셋 다 쓰지 않는다.
   assert.doesNotMatch(css, /\\/, "CSS 이스케이프는 쓰지 않는다");
-  assert.doesNotMatch(css, /@(?:import|layer)\b/i, "@import·@layer는 쓰지 않는다");
+  // at-rule은 이 모형이 다루는 @media·@supports·@keyframes만 허용한다(@property, @import, @layer 등은 실패).
+  for (const [, name] of css.matchAll(/(?:^|[;{}])\s*@([\w-]+)/g)) {
+    assert.match(name.toLowerCase(), /^(?:media|supports|(?:-webkit-)?keyframes)$/, `모형이 다루지 않는 at-rule: @${name}`);
+  }
   const page = read("index.html").replace(/\r\n/g, "\n");
   const home = read("assets/home.mjs").replace(/\r\n/g, "\n");
   const chat = read("assets/chat-view.mjs").replace(/\r\n/g, "\n");
@@ -1552,6 +1557,11 @@ function modeModel(css = indicatorCss().css) {
   assert.ok(chat.includes('el(doc, "div", { className: "chat-toolbar", attrs: { role: "group", "aria-label": TEXT.toolbar } })'), "아이오 도구 줄");
   assert.ok(chat.includes("toolbar.append(langLabel, modeGroup, clearButton);"), "아이오 도구 줄 안의 그룹");
   assert.ok(chat.includes("root.replaceChildren(toolbar, "), "아이오 뿌리 안의 도구 줄");
+  // 실행 중 사슬 요소에 붙는 속성·클래스는 모형에 넣은 것뿐이어야 한다. 지금은 아이오 뿌리의 aria-busy 하나다.
+  const runtimeWrites = [["홈", home], ["아이오", chat], ["앱", app]].flatMap(([label, source]) =>
+    [...source.matchAll(/(?<![\w.$])(root|form|actions|toolbar|modeGroup|homeRoot|chatRoot)\??\.(setAttribute|toggleAttribute|removeAttribute|classList|className|id|dataset|hidden|disabled|style)\b(?:\?\.)?(?:\(\s*"([\w-]+)")?/g)]
+      .map(([, target, member, name]) => `${label} ${target}.${member}${name ? `(${name})` : ""}`));
+  assert.deepEqual(runtimeWrites, ["아이오 root.setAttribute(aria-busy)"], "사슬 요소에 실행 중 붙는 속성");
   assert.ok(app.includes('document.getElementById("home-root")') && app.includes('document.getElementById("chat-root")'), "화면 뿌리");
   assert.deepEqual([...new Set([...indicator.matchAll(/setAttribute\("([\w-]+)"/g)].map(([, name]) => name))].sort(),
     ["data-indicator", "data-indicator-dir"], "선택 표시가 붙이는 속성");
@@ -1587,7 +1597,7 @@ function modeModel(css = indicatorCss().css) {
     views[view] = { section: sectionAttrs, root: root.attrs };
   }
   const element = (tagName, attrs) => ({ tag: tagName, attrs });
-  const chainFor = ({ view, theme, colorMode, indicator: state, dir, mode, pressed }) => {
+  const chainFor = ({ view, theme, colorMode, indicator: state, dir, mode, pressed, busy = null }) => {
     const { "data-theme": ignored, ...htmlAttrs } = htmlTag.attrs;
     if (theme === "neu") htmlAttrs["data-theme"] = "neumorphic";
     htmlAttrs["data-color-mode"] = colorMode;
@@ -1597,7 +1607,9 @@ function modeModel(css = indicatorCss().css) {
       : [element("div", { class: "chat-toolbar", role: "group", "aria-label": ANY_VALUE })];
     return [
       element("html", htmlAttrs), element("body", bodyTag.attrs), element("main", mainTag.attrs),
-      element("section", views[view].section), element("div", views[view].root), ...containers,
+      element("section", views[view].section),
+      // 아이오 뿌리는 답을 받는 동안 aria-busy="true", 그 밖에는 "false"이고 첫 전송 전에는 없다.
+      element("div", busy === null ? views[view].root : { ...views[view].root, "aria-busy": busy }), ...containers,
       element("div", { class: "mode-group", role: "group", "aria-label": ANY_VALUE, "data-indicator": state, "data-indicator-dir": dir, style: ANY_VALUE }),
       element("button", { class: `mode-button mode-${buttonMode}`, type: "button", "data-mode": buttonMode, "aria-pressed": pressed ? "true" : "false" }),
     ];
@@ -1672,6 +1684,7 @@ function modeModel(css = indicatorCss().css) {
   // 움직임도 최종 모습을 바꿀 수 있다. 애니메이션은 키프레임으로 아무 속성이나 덮으므로 none만 허용하고,
   // 전환은 좌표·경계색·채움·글자색만, 시간은 선택 표시 토큰이나 300ms 이하만 허용한다(긴 지연으로 옛 모습을 붙잡지 않게).
   const transitionProps = new Set(["left", "right", "border-color", "background-color", "color"]);
+  const timingCustom = /^--indicator-(?:duration|lag|trail|ease)$/;
   const timingTokens = new Set(["indicator-duration", "indicator-lag", "indicator-trail", "indicator-ease", "transition"]);
   const checkMotion = (prop, raw, label) => {
     const value = raw.replace(/\s*!\s*important\s*$/i, "");
@@ -1697,7 +1710,8 @@ function modeModel(css = indicatorCss().css) {
     assert.ok(!important || motion.has(prop), `!important는 움직임 속성에만 쓴다: ${label}`);
     checkMotion(prop, raw, label);
     if (prop.startsWith("--")) {
-      assert.ok(prop.startsWith("--indicator-"), `답변 모드 요소에서 토큰을 다시 정의하지 않는다: ${label}`);
+      // 좌표(--indicator-left·right)는 화면 코드가 그룹 인라인 스타일로만 넘긴다. CSS는 시간 토큰만 정한다.
+      assert.ok(timingCustom.test(prop), `답변 모드 요소에서 토큰·좌표를 다시 정의하지 않는다: ${label}`);
       return { parts: { [prop]: value }, important };
     }
     const single = (ok, name) => {
@@ -1735,7 +1749,10 @@ function modeModel(css = indicatorCss().css) {
   const variants = [];
   for (const view of ["home", "aio"]) for (const mode of ["fast", "deep"]) for (const dir of ["forward", "back"]) {
     // 앱 색 모드(data-color-mode)와 기기 색 설정(prefers-color-scheme)을 따로 바꿔 본다.
-    for (const colorMode of ["system", "light", "dark"]) for (const os of ["light", "dark"]) variants.push({ view, mode, dir, colorMode, os });
+    // 아이오는 뿌리의 aria-busy(없음·false·true)도 바꿔 본다.
+    for (const colorMode of ["system", "light", "dark"]) for (const os of ["light", "dark"]) {
+      for (const busy of view === "aio" ? [null, "false", "true"] : [null]) variants.push({ view, mode, dir, colorMode, os, busy });
+    }
   }
   const cache = new Map();
   // target: "button"(state.pressed가 false면 고르지 않은 버튼), "group", "before"(그룹의 ::before)
@@ -1766,7 +1783,7 @@ function modeModel(css = indicatorCss().css) {
           // 판정 밖 속성(과 선택 표시 시간 토큰)만 허용하고 캐스케이드에는 넣지 않는다. 필요한 규칙을 조건으로 감싸면 여기서 실패한다.
           if (match === MAYBE_MATCH || rule.atRules.length) {
             const label = `${where} { ${prop}: ${raw} }`;
-            assert.ok(transientSafe.has(prop) || prop.startsWith("--indicator-"), `조건을 알 수 없는 규칙은 판정 밖 속성만 쓴다: ${label}`);
+            assert.ok(transientSafe.has(prop) || timingCustom.test(prop), `조건을 알 수 없는 규칙은 판정 밖 속성만 쓴다: ${label}`);
             assert.ok(!/!\s*important\s*$/i.test(raw) || motion.has(prop), `!important는 움직임 속성에만 쓴다: ${label}`);
             checkMotion(prop, raw, label);
             return;
@@ -1833,11 +1850,12 @@ function modeModel(css = indicatorCss().css) {
     return false;
   };
   // 조건(@media 등)이나 맞는지 알 수 없는 선택자라도 숨기는 값이면 실패한다. 보이는 값은 어느 경우든 해가 없다.
+  const hideRules = rules.filter((rule) => rule.declarations.some(([prop]) => hideProps.has(prop) || prop.startsWith("animation")));
   const assertVisibleChain = (state) => {
     for (const variant of variants) for (const pressed of [true, false]) {
       const chain = chainFor({ ...variant, theme: state.theme, indicator: state.indicator, pressed });
       chain.forEach((element, index) => {
-        for (const rule of rules) {
+        for (const rule of hideRules) {
           const { match } = matchRule(rule, chain, index, null);
           if (match === NO_MATCH) continue;
           for (const [prop, raw] of rule.declarations) {
@@ -1915,6 +1933,10 @@ function assertModeStates(css) {
   for (const state of all) {
     assert.equal(value(state, "button", "color"), "var(--color-school-blue)");
     assert.equal(value({ ...state, pressed: false }, "button", "color"), "var(--color-text-muted)");
+    // 고르지 않은 버튼에는 선택 표시가 없다: 채움·경계 투명, 그림자 없음.
+    assert.equal(value({ ...state, pressed: false }, "button", "background-color"), "transparent");
+    assert.equal(value({ ...state, pressed: false }, "button", "border-color"), "transparent");
+    assert.equal(value({ ...state, pressed: false }, "button", "box-shadow"), undefined, "고르지 않은 버튼이 오목해지면 선택이 둘로 보인다");
     assert.equal(value(state, "button", "display"), undefined);
     assert.equal(value(state, "group", "display"), "inline-flex");
   }
@@ -1990,6 +2012,11 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "var() 대체값으로 조상 숨김": `${css}\n.ask-actions {\n  display: var(--review-missing-display, none);\n}\n`,
     "조상을 숨기는 애니메이션": `${css}\n.ask-actions {\n  animation: review-hide 1s both;\n}\n@keyframes review-hide {\n  from, to {\n    opacity: 0;\n  }\n}\n`,
     "표식 아래로 내린 버튼": `${css}\n.mode-button {\n  position: relative;\n  z-index: -2;\n}\n`,
+    "@property로 바꾼 그림자 토큰": `${css}\n@property --shadow-recessed {\n  syntax: "<color>";\n  inherits: false;\n  initial-value: transparent;\n}\n`,
+    "대소문자만 다른 type 속성값": `${css}\n.mode-group[data-indicator="ready"] .mode-button[type="BUTTON"][aria-pressed="true"] {\n  background-color: var(--color-surface);\n}\n`,
+    "응답 대기 중 아이오 뿌리": `${css}\n#chat-root[aria-busy="true"] .mode-group[data-indicator="ready"]::before {\n  border-style: none;\n}\n`,
+    "표식에서 좌표 덮기": `${css}\n.mode-group[data-indicator="ready"]::before {\n  --indicator-left: 100vw;\n  --indicator-right: -100vw;\n}\n`,
+    "고르지 않은 버튼에 오목 그림자": `${css}\n.mode-group button[aria-pressed="false"] {\n  box-shadow: var(--shadow-recessed);\n}\n`,
     "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
   assertModeStates(css);
