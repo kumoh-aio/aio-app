@@ -1152,6 +1152,35 @@ test("아이오의 비활성 다시 묻기·다시 답하기는 보조 글자색
   }
 });
 
+test("졸업 계기의 음각양각 홈과 평면 트랙은 진행률 호 아래에 그린다", () => {
+  const { css, rule } = indicatorCss();
+  const ring = 'html[data-theme="neumorphic"] .grad-ring';
+  assert.match(rule(ring), /isolation:\s*isolate;/);
+  const discs = css.match(/html\[data-theme="neumorphic"\] \.grad-ring::before,\s*html\[data-theme="neumorphic"\] \.grad-ring::after\s*\{([^{}]*)\}/)?.[1] ?? "";
+  assert.match(discs, /content:\s*"";/);
+  assert.match(discs, /position:\s*absolute;/);
+  assert.match(discs, /z-index:\s*-1;/);
+  assert.match(discs, /border-radius:\s*50%;/);
+  assert.match(discs, /background:\s*var\(--color-paper\);/);
+  assert.match(rule(`${ring}::before`), /inset:\s*calc\(100% \* 2 \/ 120\);/);
+  assert.match(rule(`${ring}::before`), /box-shadow:\s*var\(--shadow-recessed\);/);
+  assert.match(rule(`${ring}::after`), /inset:\s*calc\(100% \* 14 \/ 120\);/);
+  assert.match(rule(`${ring}::after`), /box-shadow:\s*var\(--shadow-raised\);/);
+  const layers = css.match(/html\[data-theme="neumorphic"\] \.grad-ring-svg,\s*html\[data-theme="neumorphic"\] \.grad-ring-label\s*\{([^{}]*)\}/)?.[1] ?? "";
+  assert.match(layers, /z-index:\s*1;/);
+  assert.doesNotMatch(layers, /position\s*:/, "공유 규칙이 숫자 위치를 덮지 않는다");
+  assert.match(rule(`${ring}-svg`), /position:\s*relative;/);
+  assert.match(rule(".grad-ring-label"), /position:\s*absolute;/);
+  assert.match(rule(".grad-ring-track"), /stroke:\s*var\(--color-border\);/);
+  assert.match(rule(`${ring}-track`), /stroke:\s*transparent;/);
+
+  const arc = rule(".grad-ring-value");
+  assert.match(arc, /stroke:\s*var\(--color-school-blue\);/);
+  assert.match(arc, /transition:\s*stroke-dasharray\s/);
+  const reduced = css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\*,\s*\*::before,\s*\*::after\s*\{([^}]*)\}/)?.[1] ?? "";
+  assert.match(reduced, /transition:\s*none !important;/, "동작 줄이기에서 진행률 호 전환을 끈다");
+});
+
 test("졸업 시연 버튼은 비활성 그림자 없이 대비와 터치 크기를 지킨다", () => {
   const { css, rule } = indicatorCss();
   const controls = rule("[data-demo-form] :is(select, button),\n.calendar-controls select");
@@ -2584,7 +2613,10 @@ test("설계 문서 화면 표는 평면·음각양각 열과 실제 바로가�
   }
   const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.match(css, /\.ask-card \.button-primary,\s*\.chat-send\.button-primary\s*\{[^}]*background:\s*var\(--color-school-blue\);/);
-  assert.match(rows["졸업 요건 진단"].parts, /이수 학점\/요구 학점/);
+  const graduation = rows["졸업 요건 진단"];
+  assert.match(graduation.parts, /이수 학점\/요구 학점/);
+  assert.match(graduation.flat, /원형 그래프 트랙은 경계색 선/);
+  assert.match(graduation.raised, /원형 그래프 트랙은 오목한 홈/);
 
   // 평면 홈에서 많이 묻는 질문과 캠퍼스 바로가기(.card campus-link)는 .card의 카드 경계 대신 컨트롤 경계를 쓴다.
   const controlBorder = rows["홈"].flat.match(/([^,]+)은 컨트롤 경계/)?.[1].trim().split("·") ?? [];
