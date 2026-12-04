@@ -293,7 +293,9 @@ export function mountHome({ root, doc, storage, loadCampusGuide, navigate }) {
       className: "tile",
       attrs: { type: "button", "data-shortcut": item.id },
     });
-    button.append(createShortcutIcon(doc, item.id), el(doc, "span", { className: "tile-label", text: item.label }));
+    const badge = el(doc, "span", { className: "tile-badge", attrs: { "aria-hidden": "true" } });
+    badge.append(createShortcutIcon(doc, item.id));
+    button.append(badge, el(doc, "span", { className: "tile-label", text: item.label }));
     button.addEventListener("click", () => {
       if (item.draft) ask(item.draft);
       else navigate(item.route);

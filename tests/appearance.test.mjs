@@ -941,12 +941,45 @@ test("아래 탭·바로가기 아이콘: 24px 선 아이콘 위에 글자를 �
     assert.match(body, /display:\s*flex;\s*flex-direction:\s*column;/, `${selector} 세로 쌓기`);
   }
   assert.match(rule(".tab"), /min-width:\s*var\(--touch\);\s*min-height:\s*var\(--touch\);/);
-  assert.match(rule(".tile"), /min-height:\s*72px/);
   // 아이콘(24) + 글자(13px × 1.2) + 간격·안쪽 여백이 막대 높이 안에 들어간다.
   const tabHeight = Number(css.match(/--tab-height:\s*(\d+)px/)?.[1]);
   assert.ok(tabHeight >= 6 + 4 + 24 + 2 + Math.ceil(13 * 1.2) + 4 + 6, `탭 막대 ${tabHeight}px`);
   assert.match(rule(".tab"), /font-size:\s*13px;[\s\S]*line-height:\s*1\.2/);
   assert.match(rule(".chat-plus"), /min-width:\s*var\(--touch\);\s*min-height:\s*var\(--touch\);/, "빠른 실행 + 버튼도 44px");
+});
+
+test("홈 바로가기 받침은 음각양각에서만 볼록하고 좁은 화면에서도 타일 안에 들어간다", () => {
+  const { css, rule } = indicatorCss();
+  const badge = rule(".tile-badge");
+  assert.match(badge, /width:\s*36px;\s*height:\s*36px;/);
+  assert.match(badge, /border-radius:\s*50%;/);
+  assert.match(badge, /pointer-events:\s*none;/);
+  assert.match(badge, /border:\s*none;/);
+  assert.match(badge, /background:\s*transparent;/);
+  assert.match(badge, /box-shadow:\s*none;/);
+  assert.equal(
+    rule('html[data-theme="neumorphic"] .tile-badge').split("{")[1].trim(),
+    "background: var(--color-surface);\n  box-shadow: var(--shadow-raised);",
+  );
+
+  const tile = rule(".tile");
+  const touch = Number(css.match(/--touch:\s*(\d+)px;/)?.[1]);
+  assert.ok(touch >= 44);
+  assert.match(tile, /min-width:\s*var\(--touch\);/);
+  assert.doesNotMatch(tile, /overflow:\s*(?:hidden|clip)/);
+  const px = (property) => Number(tile.match(new RegExp(`\\b${property}:\\s*(\\d+)px`))?.[1]);
+  const lineHeight = Number(tile.match(/line-height:\s*([\d.]+);/)?.[1]);
+  const border = Number(css.match(/--border-control:\s*(\d+)px solid/)?.[1]);
+  const requiredHeight = 36 + px("gap") + Math.ceil(px("font-size") * lineHeight) + 2 * (px("padding") + border);
+  const tileHeights = [...css.matchAll(/\.tile\s*\{([^{}]*)\}/g)]
+    .flatMap(([, body]) => [...body.matchAll(/min-height:\s*(\d+)px;/g)].map(([, height]) => Number(height)));
+  assert.ok(tileHeights.length > 0);
+  assert.ok(tileHeights.every((height) => height >= Math.max(touch, requiredHeight)));
+  assert.match(css, /@media \(max-width: 380px\)\s*\{\s*\.shortcut-grid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
+
+  const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8");
+  assert.match(design, /24px 선 아이콘을 36px 원형 받침에 담는다[^\n]*--shadow-raised[^\n]*평면 받침은 배경이 투명하고 테두리와 그림자가 없다/);
+  assert.match(design, /^\| 홈 \|[^\n]*원형 아이콘 받침[^\n]*아이콘 받침은 투명하고 테두리·그림자 없음[^\n]*아이콘 받침[^\n]*볼록/m);
 });
 
 test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·고른 날은 오목이다", () => {
