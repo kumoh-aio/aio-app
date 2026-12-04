@@ -701,6 +701,20 @@ test("필수 주입값이 없으면 예외", () => {
 
 // ---- 정적 파일 검사 ----
 
+test("졸업 로그인 카드와 진단 내용이 모두 보일 때만 사이에 간격을 둔다", () => {
+  const html = read("../web/index.html");
+  assert.match(html, /<div id="graduation-login-root" class="card"><\/div>\s*<div id="graduation-root" class="graduation"><\/div>/);
+
+  const css = read("../web/assets/app.css").replace(/\s+/g, " ");
+  const visible = ":not([hidden]):has(> :not([hidden]))";
+  const selector = `#graduation-login-root${visible} + #graduation-root${visible}`;
+  const ruleStart = css.indexOf(`${selector} {`);
+  assert.ok(ruleStart >= 0, "두 영역에 표시되는 자식 요소가 있어야 한다");
+  assert.match(css.slice(ruleStart, css.indexOf("}", ruleStart)), /margin-block-start:\s*var\(--gap\);/);
+  const gap = css.match(/--gap:\s*(\d+)px;/);
+  assert.ok(gap && Number(gap[1]) > 0, "카드와 안내 문장 사이의 간격은 양수");
+});
+
 test("graduation-view.mjs는 innerHTML류·저장소·외부 주소를 쓰지 않고 이름 규칙을 지킨다", () => {
   const source = read("../web/assets/graduation-view.mjs");
   assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
