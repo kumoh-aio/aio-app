@@ -1287,12 +1287,12 @@ html[data-theme="neumorphic"] .grad-bar {
 }
 
 .calendar-viewswitch button:first-child:not(:last-child) {
+  border-right-width: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
 .calendar-viewswitch button + button {
-  border-left-width: 0;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
@@ -1302,6 +1302,10 @@ html[data-theme="neumorphic"] .grad-bar {
   border-color: var(--color-school-blue);
   color: var(--color-school-blue);
   font-weight: 700;
+}
+
+.calendar-viewswitch button[aria-pressed="true"] + button {
+  border-left-color: var(--color-school-blue);
 }
 
 .calendar-nav {
