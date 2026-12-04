@@ -884,6 +884,13 @@ html[data-theme="neumorphic"] .chat-send {
   gap: 8px;
 }
 
+.answer-actions .button-secondary:disabled {
+  color: var(--color-text-muted);
+  border: var(--border-control);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
 .turn-action,
 .version-step {
   min-width: var(--touch);
