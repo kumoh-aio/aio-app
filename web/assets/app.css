@@ -44,7 +44,7 @@
   --radius-pill: 999px;
   --touch: 44px;
   --gap: 16px;
-  --tab-height: 60px;
+  --tab-height: 68px;
   --focus-color: var(--color-school-blue);
   --focus-width: 2px;
   --focus-offset: 2px;
@@ -377,6 +377,11 @@ a {
 }
 
 .tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   width: 100%;
   height: 100%;
   min-height: 72px;
@@ -395,6 +400,25 @@ a {
 
 .tile:active {
   transform: scale(0.97);
+}
+
+/* 선 아이콘은 currentColor로 그리므로 받침 글자색만 정한다. 글자는 아이콘 아래에 쌓는다. */
+.tile-icon,
+.tab-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+}
+
+.tile-icon {
+  color: var(--color-school-blue);
+}
+
+.tile-label,
+.tab-label {
+  display: block;
+  text-align: center;
 }
 
 .faq-item {
@@ -454,16 +478,21 @@ a {
   border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
 
+/* 포커스 외곽선은 탭 경계에서 4~6px 안쪽에 그린다. 평면 알약·선택 테두리(바깥 0~2px)와 2px 떨어져 겹치지 않는다. */
 .tab {
-  --focus-offset: -2px;
+  --focus-offset: -6px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+  min-width: var(--touch);
   min-height: var(--touch);
   padding: 4px 2px;
   color: var(--color-text-muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.2;
   text-decoration: none;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
@@ -543,9 +572,11 @@ a {
   max-width: 85%;
   margin: 0;
   padding: 10px 14px;
-  background: var(--color-navy);
+  background: var(--surface-card);
+  border: var(--border-card);
   border-radius: var(--radius-card) var(--radius-card) 4px var(--radius-card);
-  color: #FFFFFF;
+  box-shadow: var(--shadow-card);
+  color: var(--color-text);
   white-space: pre-wrap;
 }
 
@@ -722,6 +753,22 @@ a {
   display: flex;
   gap: 8px;
   align-items: flex-end;
+}
+
+/* 빠른 실행 + 버튼. 입력 줄 안 다른 버튼과 같은 44px 정사각이다. */
+.chat-plus {
+  flex: 0 0 auto;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--color-control-border);
+  border-radius: 50%;
+  color: var(--color-school-blue);
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .chat-input {
@@ -1103,6 +1150,34 @@ html[data-theme="neumorphic"] .grad-bar {
   cursor: pointer;
 }
 
+/* 시연 로그인 줄: 선택 상자가 남은 폭을 차지하고, 좁은 폭에서는 버튼이 다음 줄로 내려간다. */
+[data-demo-form] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  padding: 14px var(--gap);
+}
+
+[data-demo-form] label {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+[data-demo-form] select {
+  width: 100%;
+}
+
+[data-demo-form] [data-demo-status] {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
 .calendar-event a {
   display: inline-flex;
   align-items: center;
@@ -1461,7 +1536,7 @@ html[data-theme="neumorphic"] :is(
   .calendar-viewswitch button[aria-pressed="true"],
   .mode-group:not([data-indicator="ready"]) .mode-button[aria-pressed="true"],
   .appearance-option:has(input:checked),
-  .tab[aria-current="page"]
+  .tab-bar:not([data-indicator="ready"]) .tab[aria-current="page"]
 ) {
   box-shadow: var(--shadow-recessed);
 }
@@ -1471,9 +1546,51 @@ html[data-theme="neumorphic"] .tab[aria-current="page"] {
   border-color: transparent;
 }
 
+/* 아이오·졸업·일정 화면. 말풍선·답변 카드·일정 카드는 .card·--shadow-card로 이미 볼록하고,
+   여기서는 테두리를 쓰던 칩·버튼을 볼록으로, 입력 줄·고른 날을 오목으로 바꾼다. */
+html[data-theme="neumorphic"] :is(
+  .chip, .chat-plus, .chat-pen, [data-demo-form] button,
+  .calendar-nav button, .calendar-viewswitch button
+) {
+  border-color: transparent;
+  box-shadow: var(--shadow-raised);
+}
+
+html[data-theme="neumorphic"] .chat-form-row {
+  padding: 6px;
+  background: var(--surface-input);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-recessed);
+}
+
+html[data-theme="neumorphic"] .calendar-month {
+  border-color: transparent;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+html[data-theme="neumorphic"] .calendar-day.is-selected {
+  box-shadow: var(--shadow-recessed);
+}
+
+html[data-theme="neumorphic"] .calendar-day.is-selected > :first-child:not(.calendar-dots, .calendar-more) {
+  color: var(--color-school-blue);
+  font-weight: 700;
+}
+
+html[data-theme="neumorphic"] .calendar-viewswitch {
+  gap: 8px;
+}
+
+html[data-theme="neumorphic"] .calendar-viewswitch button:nth-child(n) {
+  border-radius: var(--radius-control);
+}
+
 html[data-theme="neumorphic"] :is(
   .theme-toggle, .tile, .faq-item, .campus-link, .button-primary,
-  .button-secondary, .chat-send, .appearance-option, .tab
+  .button-secondary, .chat-send, .appearance-option, .tab,
+  .chip, .chat-plus, .chat-pen, [data-demo-form] button,
+  .calendar-nav button, .calendar-viewswitch button
 ):active {
   box-shadow: var(--shadow-recessed);
 }
@@ -1665,8 +1782,9 @@ html[data-theme="neumorphic"] :is(
   color: var(--color-school-blue);
 }
 
-/* 답변 모드 선택 표시는 두 모서리의 전환 시간을 달리해 움직인다. */
-.mode-group {
+/* 답변 모드·아래 탭 선택 표시는 두 모서리의 전환 시간을 달리해 움직인다. 두 표시가 같은 토큰을 쓴다. */
+.mode-group,
+.tab-bar {
   --indicator-duration: 200ms;
   --indicator-lag: 40ms;
   --indicator-trail: 220ms;
@@ -1675,7 +1793,8 @@ html[data-theme="neumorphic"] :is(
 
 /* 감쇠비 0.8 스프링을 5~10% 간격으로 뽑은 값. 넘침은 1.5% 안이라 세그먼트 안쪽 여백 3px을 벗어나지 않는다. */
 @supports (transition-timing-function: linear(0, 1)) {
-  .mode-group {
+  .mode-group,
+  .tab-bar {
     --indicator-ease: linear(0, 0.096 5%, 0.291 10%, 0.498 15%, 0.676 20%, 0.81 25%, 0.903 30%, 0.961 35%,
       0.993 40%, 1.009 45%, 1.015 50%, 1.015 55%, 1.012 60%, 1.006 70%, 1.002 80%, 1);
   }
@@ -1732,6 +1851,58 @@ html[data-theme="neumorphic"] :is(
 }
 
 html[data-theme="neumorphic"] .mode-group[data-indicator="ready"]::before {
+  border-color: transparent;
+  box-shadow: var(--shadow-recessed);
+}
+
+/* 아래 탭의 고른 탭 알약. 좌표는 selection-indicator.mjs가 탭 막대 안쪽 경계 기준으로 넘긴다.
+   탭 막대는 position: fixed와 z-index로 이미 쌓임 맥락을 만들므로 -1 알약은 막대 바탕 위, 탭 글자 아래에 그려진다.
+   좌표가 없거나 instant인 동안에는 알약을 숨기고 .tab[aria-current="page"]의 정적 표시를 그대로 쓴다. */
+.tab-bar[data-indicator]::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  left: var(--indicator-left, 0px);
+  right: var(--indicator-right, 0px);
+  min-width: 24px;
+  background: var(--color-surface);
+  border: 2px solid var(--color-school-blue);
+  border-radius: var(--radius-pill);
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.tab-bar[data-indicator="ready"] .tab {
+  text-shadow: -1px 0 var(--color-surface), 1px 0 var(--color-surface),
+    0 -1px var(--color-surface), 0 1px var(--color-surface);
+}
+
+.tab-bar[data-indicator="ready"] .tab[aria-current="page"] {
+  border-color: transparent;
+}
+
+.tab-bar[data-indicator="ready"]::before {
+  opacity: 1;
+  transition: left var(--indicator-duration) var(--indicator-ease),
+    right var(--indicator-duration) var(--indicator-ease),
+    border-color var(--indicator-duration) ease-out;
+}
+
+.tab-bar[data-indicator="ready"][data-indicator-dir="forward"]::before {
+  transition: left var(--indicator-trail) var(--indicator-ease) var(--indicator-lag),
+    right var(--indicator-duration) var(--indicator-ease),
+    border-color var(--indicator-duration) ease-out;
+}
+
+.tab-bar[data-indicator="ready"][data-indicator-dir="back"]::before {
+  transition: left var(--indicator-duration) var(--indicator-ease),
+    right var(--indicator-trail) var(--indicator-ease) var(--indicator-lag),
+    border-color var(--indicator-duration) ease-out;
+}
+
+html[data-theme="neumorphic"] .tab-bar[data-indicator="ready"]::before {
   border-color: transparent;
   box-shadow: var(--shadow-recessed);
 }

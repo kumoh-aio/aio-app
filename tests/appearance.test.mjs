@@ -662,19 +662,148 @@ test("음각양각은 카드와 탭에 볼록한 그림자, 입력과 선택 상
   assert.match(effect, /--shadow-card:\s*var\(--shadow-raised\)/);
   assert.match(effect, /--shadow-input:\s*var\(--shadow-recessed\)/);
   assert.match(css, /html\[data-theme="neumorphic"\] \.tab-bar\s*\{\s*box-shadow:\s*var\(--shadow-raised\)/);
-  // 선택 표시가 없는 세그먼트만 버튼에 오목한 그림자를 주고, 표시가 있으면 그림자는 표식(::before)이 맡는다.
+  // 선택 표시가 없는 세그먼트·탭 막대만 버튼에 오목한 그림자를 주고, 표시가 있으면 그림자는 표식(::before)이 맡는다.
   // instant에서는 표식이 보이지 않으므로 ready일 때만 그림자를 표식으로 옮긴다.
-  assert.match(css, /\.mode-group:not\(\[data-indicator="ready"\]\) \.mode-button\[aria-pressed="true"\],\s*\.appearance-option:has\(input:checked\),\s*\.tab\[aria-current="page"\]\s*\)\s*\{\s*box-shadow:\s*var\(--shadow-recessed\)/);
+  assert.match(css, /\.mode-group:not\(\[data-indicator="ready"\]\) \.mode-button\[aria-pressed="true"\],\s*\.appearance-option:has\(input:checked\),\s*\.tab-bar:not\(\[data-indicator="ready"\]\) \.tab\[aria-current="page"\]\s*\)\s*\{\s*box-shadow:\s*var\(--shadow-recessed\)/);
   assert.doesNotMatch(css, /[,(]\s*\.mode-button\[aria-pressed="true"\],/, "표식과 버튼에 그림자가 겹치지 않는다");
-  assert.match(css, /html\[data-theme="neumorphic"\] \.mode-group\[data-indicator="ready"\]::before\s*\{[^}]*box-shadow:\s*var\(--shadow-recessed\)/);
+  assert.doesNotMatch(css, /[,(]\s*\.tab\[aria-current="page"\]\s*[,)]/, "알약과 고른 탭에 그림자가 겹치지 않는다");
+  for (const group of ["mode-group", "tab-bar"]) {
+    assert.match(css, new RegExp(`html\\[data-theme="neumorphic"\\] \\.${group}\\[data-indicator="ready"\\]::before\\s*\\{[^}]*box-shadow:\\s*var\\(--shadow-recessed\\)`), group);
+  }
 });
 
-test("장식 띠를 제거하고 탭 선택을 오목하게 표시한다", () => {
+test("장식 띠를 제거하고 고른 탭은 알약이 없을 때 제자리에서 오목하게 표시한다", () => {
   const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.doesNotMatch(css, /\.tab-bar\[data-indicator[^\]]*\][^{]*::before/);
-  assert.doesNotMatch(css, /border-(?:left|top):\s*[34]px solid\b/);
+  assert.doesNotMatch(css, /border-(?:left|top):\s*[2-9]px solid\b/);
   assert.doesNotMatch(css, /border-(?:left|top)-color:/);
+  assert.doesNotMatch(css, /gradient|backdrop-filter/, "그라데이션 띠·유리 효과 없음");
   assert.match(css, /[^{}]*\.tab\[aria-current="page"\][^{}]*\{[^{}]*box-shadow:\s*var\(--shadow-recessed\)/);
+  // 1px 구분선은 졸업 요건 줄과 달력 주 경계에만 남는다(색 띠가 아니라 구조선이다).
+  const tops = [...css.matchAll(/([^{}]+)\{[^{}]*border-top:\s*1px[^{}]*\}/g)].map(([, selector]) => selector.trim());
+  assert.deepEqual(tops, [".grad-row", ".calendar-week + .calendar-week"]);
+});
+
+test("아래 탭 알약: 하나의 ::before가 좌표를 따라 움직이고 ready에서만 보인다", () => {
+  const { css, rule } = indicatorCss();
+  const pill = rule(".tab-bar[data-indicator]::before");
+  assert.match(pill, /content:\s*""/);
+  assert.match(pill, /position:\s*absolute/);
+  assert.match(pill, /left:\s*var\(--indicator-left, 0px\);\s*right:\s*var\(--indicator-right, 0px\);/);
+  assert.match(pill, /pointer-events:\s*none/);
+  assert.match(pill, /z-index:\s*-1/);
+  assert.match(pill, /opacity:\s*0/);
+  assert.match(pill, /border-radius:\s*var\(--radius-pill\)/);
+  // 평면 모드: 알약 경계는 강조색 2px(면 대비 3:1 이상은 대비 검사가 본다).
+  assert.match(pill, /border:\s*2px solid var\(--color-school-blue\)/);
+  assert.match(pill, /bottom:\s*calc\(6px \+ env\(safe-area-inset-bottom, 0px\)\)/, "아래 안전 영역 위에 놓인다");
+  // 알약은 탭 경계에 맞춰 바깥 2px에 강조색 테두리를 그린다. 같은 색 포커스 외곽선이 그 자리에 오면
+  // 고른 탭에 키보드 포커스가 들어와도 보이지 않으므로, 외곽선은 알약 테두리 안쪽으로 2px 이상 떨어뜨린다.
+  const pillEdge = Number(pill.match(/border:\s*(\d+)px solid/)?.[1]);
+  const focusWidth = Number(css.match(/--focus-width:\s*(\d+)px/)?.[1]);
+  const tabOffset = Number(rule(".tab").match(/--focus-offset:\s*(-?\d+)px/)?.[1]);
+  assert.ok(tabOffset < 0, `탭 포커스 외곽선은 안쪽: ${tabOffset}px`);
+  const outlineOuter = -tabOffset - focusWidth;
+  assert.ok(outlineOuter >= pillEdge + 2, `포커스 외곽선 바깥 끝 ${outlineOuter}px, 알약 테두리 ${pillEdge}px`);
+  assert.match(rule('.tab[aria-current="page"]'), /border-color:\s*var\(--color-school-blue\)/);
+  assert.match(rule(".tab"), /border:\s*1px solid transparent/, "알약 없는 선택 테두리도 바깥 1px라 외곽선과 떨어진다");
+  assert.match(rule('.tab-bar[data-indicator="ready"]::before'), /opacity:\s*1/);
+  assert.match(rule('.tab-bar[data-indicator="ready"] .tab[aria-current="page"]'), /border-color:\s*transparent/);
+  // 탭 막대는 fixed라 이미 쌓임 맥락이다. 막대에 position을 다시 주지 않는다(위 검사가 본다).
+  assert.match(rule(".tab-bar"), /z-index:\s*3/);
+  // 전환 토큰은 답변 모드와 같은 블록에서 가져온다.
+  assert.match(css, /\n\.mode-group,\n\.tab-bar \{[^}]*--indicator-duration:/);
+  assert.match(css, /@supports \(transition-timing-function: linear\(0, 1\)\)\s*\{\s*\.mode-group,\s*\.tab-bar\s*\{/);
+  const transition = (suffix) => rule(`.tab-bar[data-indicator="ready"]${suffix}::before`).match(/transition:\s*([^;]+);/)?.[1].replace(/\s+/g, " ");
+  const modeTransition = (suffix) => rule(`.mode-group[data-indicator="ready"]${suffix}::before`).match(/transition:\s*([^;]+);/)?.[1].replace(/\s+/g, " ");
+  for (const suffix of ["", '[data-indicator-dir="forward"]', '[data-indicator-dir="back"]']) {
+    assert.equal(transition(suffix), modeTransition(suffix), `탭 알약 전환 ${suffix || "기본"}`);
+  }
+  assert.doesNotMatch(pill, /transition/, "instant와 좌표 없음에서는 전환 없이 놓인다");
+});
+
+test("아래 탭·바로가기 아이콘: 24px 선 아이콘 위에 글자를 쌓고 조작 영역은 44px 이상이다", () => {
+  const { css, rule } = indicatorCss();
+  const icon = css.match(/\n\.tile-icon,\n\.tab-icon \{([^}]*)\}/)?.[1] ?? "";
+  assert.match(icon, /width:\s*24px;\s*height:\s*24px;/);
+  assert.match(icon, /pointer-events:\s*none/, "아이콘이 누르기를 가로채지 않는다");
+  assert.match(rule(".tile-icon"), /color:\s*var\(--color-school-blue\)/);
+  assert.match(css, /\n\.tile-label,\n\.tab-label \{[^}]*display:\s*block/);
+  for (const selector of [".tab", ".tile"]) {
+    const body = rule(selector);
+    assert.match(body, /display:\s*flex;\s*flex-direction:\s*column;/, `${selector} 세로 쌓기`);
+  }
+  assert.match(rule(".tab"), /min-width:\s*var\(--touch\);\s*min-height:\s*var\(--touch\);/);
+  assert.match(rule(".tile"), /min-height:\s*72px/);
+  // 아이콘(24) + 글자(13px × 1.2) + 간격·안쪽 여백이 막대 높이 안에 들어간다.
+  const tabHeight = Number(css.match(/--tab-height:\s*(\d+)px/)?.[1]);
+  assert.ok(tabHeight >= 6 + 4 + 24 + 2 + Math.ceil(13 * 1.2) + 4 + 6, `탭 막대 ${tabHeight}px`);
+  assert.match(rule(".tab"), /font-size:\s*13px;[\s\S]*line-height:\s*1\.2/);
+  assert.match(rule(".chat-plus"), /min-width:\s*var\(--touch\);\s*min-height:\s*var\(--touch\);/, "빠른 실행 + 버튼도 44px");
+});
+
+test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·고른 날은 오목이다", () => {
+  const { css, rule } = indicatorCss();
+  // 말풍선은 공통 카드 토큰을 써서 평면에서는 테두리, 음각양각에서는 볼록이 된다.
+  const bubble = rule(".chat-bubble");
+  assert.match(bubble, /background:\s*var\(--surface-card\)/);
+  assert.match(bubble, /border:\s*var\(--border-card\)/);
+  assert.match(bubble, /box-shadow:\s*var\(--shadow-card\)/);
+  assert.match(bubble, /color:\s*var\(--color-text\)/);
+  assert.doesNotMatch(bubble, /#[\da-f]{3,8}\b|--color-navy/i, "남색 통짜 말풍선을 쓰지 않는다");
+  const raised = css.match(/html\[data-theme="neumorphic"\] :is\(([^)]*)\)\s*\{\s*border-color:\s*transparent;\s*box-shadow:\s*var\(--shadow-raised\);/)?.[1] ?? "";
+  const raisedList = raised.split(",").map((part) => part.trim());
+  for (const selector of [".chip", ".chat-plus", ".chat-pen", "[data-demo-form] button", ".calendar-nav button", ".calendar-viewswitch button"]) {
+    assert.ok(raisedList.includes(selector), `${selector} 볼록`);
+  }
+  const pressed = css.match(/html\[data-theme="neumorphic"\] :is\(([^)]*)\):active\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/)?.[1] ?? "";
+  const pressedList = pressed.split(",").map((part) => part.trim());
+  for (const selector of [...raisedList, ".tile", ".tab", ".chat-send"]) {
+    assert.ok(pressedList.includes(selector), `${selector} 누르는 동안 오목`);
+  }
+  assert.match(rule('html[data-theme="neumorphic"] .chat-form-row'), /box-shadow:\s*var\(--shadow-recessed\)/);
+  // 입력칸도 오목이다. 채팅 입력칸은 .ask-input을 함께 달아 --shadow-input(음각양각에서 오목)을 받고,
+  // 그 그림자를 다른 값으로 덮는 규칙이 없어야 한다.
+  assert.match(read("assets/chat-view.mjs"), /className: "ask-input chat-input"/, "채팅 입력칸은 .ask-input");
+  assert.match(rule(".ask-input"), /box-shadow:\s*var\(--shadow-input\)/);
+  assert.match(css.match(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/)?.[1] ?? "", /--shadow-input:\s*var\(--shadow-recessed\)/);
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/\.(?:chat|ask)-input\b/.test(selector)) continue;
+    const shadow = body.match(/box-shadow:\s*([^;]+);/)?.[1].trim();
+    if (shadow) assert.equal(shadow, "var(--shadow-input)", `입력칸 오목을 덮지 않는다: ${selector.trim()}`);
+  }
+  // 답변 카드·일정 카드는 .card라 음각양각에서 --shadow-card(볼록)를 받는다.
+  const effect = css.match(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/)?.[1] ?? "";
+  assert.match(effect, /--shadow-card:\s*var\(--shadow-raised\)/);
+  assert.match(rule(".card"), /box-shadow:\s*var\(--shadow-card\)/);
+  assert.match(read("assets/calendar-view.mjs"), /"article", `card calendar-event/, "일정 카드는 .card");
+  assert.match(read("assets/chat-view.mjs"), /className: "card answer-card"/, "답변 카드는 .card");
+  // 졸업 시연 로그인: 볼록 카드 안 오목 선택 상자, 좁은 폭에서 버튼이 다음 줄로 내려간다.
+  assert.match(read("assets/demo-login.mjs"), /panel\.className = "card";/);
+  const login = rule("[data-demo-form]");
+  assert.match(login, /display:\s*flex;\s*flex-wrap:\s*wrap;/);
+  assert.match(rule("[data-demo-form] label"), /flex:\s*1 1 12rem;/);
+  assert.match(rule("[data-demo-form] [data-demo-status]"), /flex-basis:\s*100%/);
+  assert.match(css, /html\[data-theme="neumorphic"\] :is\(\s*\.chat-select,\s*\[data-demo-form\] select,/, "선택 상자는 오목 목록에 있다");
+  // 일정: 고른 날은 오목, 달력 판은 볼록이다. 여러 날 막대 외곽선과 분류 점은 남는다(아래 달력 검사).
+  assert.match(rule('html[data-theme="neumorphic"] .calendar-day.is-selected'), /box-shadow:\s*var\(--shadow-recessed\)/);
+  assert.match(rule('html[data-theme="neumorphic"] .calendar-month'), /box-shadow:\s*var\(--shadow-card\)/);
+  assert.match(rule(".calendar-bar"), /border:\s*1px solid var\(--cal-ink/);
+  // 이 화면 규칙들은 새 색값·그라데이션·유리 효과를 쓰지 않는다.
+  const screens = css.slice(css.indexOf("\n.chat {"), css.indexOf("\n.more {"));
+  assert.doesNotMatch(screens, /#[\da-f]{3,8}\b|rgba?\(|gradient|backdrop-filter/i);
+  const neumorphic = css.slice(css.indexOf('html[data-theme="neumorphic"] {'), css.indexOf(".appearance-option:has(input:focus-visible)"));
+  assert.doesNotMatch(neumorphic, /#[\da-f]{3,8}\b|rgba?\(|gradient|backdrop-filter/i);
+});
+
+test("움직임 줄이기: 알약·누름 전환과 타일 눌림 축소를 끈다", () => {
+  const { css } = indicatorCss();
+  const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/g)].map(([, body]) => body).join("\n");
+  assert.match(reduced, /\*,\s*\*::before,\s*\*::after\s*\{[^}]*transition:\s*none !important/, "탭 알약(::before) 전환");
+  assert.match(reduced, /\.tile:active\s*\{\s*transform:\s*none;/);
+  // 볼록↔오목 누름은 box-shadow 전환 없이 바로 바뀐다.
+  for (const [, body] of css.matchAll(/\{([^{}]*)\}/g)) {
+    assert.doesNotMatch(body, /transition:[^;]*box-shadow/, "그림자 전환을 걸지 않는다");
+  }
 });
 
 test("색 모드 버튼은 44px 원형이고 CSS에서 화면 색에 맞는 아이콘과 포커스를 그린다", () => {
@@ -711,7 +840,10 @@ function indicatorCss() {
     assert.ok(blocks.length, selector);
     return blocks.join("\n");
   };
-  return { css, rule };
+  // 전환 토큰은 답변 모드와 아래 탭이 함께 쓰는 블록 하나에 있다.
+  const tokens = css.match(/\n\.mode-group,\n\.tab-bar \{([^}]*)\}/)?.[1];
+  assert.ok(tokens, "공유 선택 표시 토큰 블록");
+  return { css, rule, tokens };
 }
 
 const toMs = (value) => {
@@ -765,7 +897,8 @@ test("답변 모드 선택 표시는 data-indicator가 붙은 그룹 안에서 �
   }
   assert.doesNotMatch(css, /data-indicator-mode|data-mode=/);
   // 표식 규칙은 기존 변수만 쓴다.
-  const block = css.slice(css.lastIndexOf("\n.mode-group {"), css.indexOf(".qa-defs {"));
+  const block = css.slice(css.indexOf("\n.mode-group,\n.tab-bar {"), css.indexOf(".qa-defs {"));
+  assert.ok(block.includes(".tab-bar[data-indicator]::before"), "탭 알약 규칙도 같은 구간에서 검사한다");
   assert.doesNotMatch(block, /#[\da-f]{3,8}\b|rgba?\(|url\(|gradient|backdrop-filter/i);
   // 글자 굵기가 바뀌면 버튼 폭이 달라져 잰 좌표와 어긋난다.
   assert.doesNotMatch(block, /font-weight/);
@@ -781,8 +914,7 @@ test("본문 다음에 다섯 개의 하단 탭을 둔다", () => {
 });
 
 test("선택 표시: 가는 쪽 모서리가 먼저 출발하고 지연과 시간의 합이 300ms 미만이다", () => {
-  const { css, rule } = indicatorCss();
-  const tokens = rule(".mode-group");
+  const { css, rule, tokens } = indicatorCss();
   const duration = toMs(tokens.match(/--indicator-duration:\s*([^;]+);/)[1]);
   const lag = toMs(tokens.match(/--indicator-lag:\s*([^;]+);/)[1]);
   const trailMs = toMs(tokens.match(/--indicator-trail:\s*([^;]+);/)[1]);
@@ -815,7 +947,8 @@ test("선택 표시: 가는 쪽 모서리가 먼저 출발하고 지연과 시�
   // 방향이 없는 ready 규칙은 두 모서리를 같이 옮기고, 지연은 방향 규칙의 뒤 모서리에만 있다.
   const delayed = [...css.matchAll(/([^{}]+)\{[^{}]*var\(--indicator-lag\)[^{}]*\}/g)]
     .flatMap(([, selector]) => selector.split(",").map((part) => part.trim()));
-  assert.ok(delayed.length === 2 && delayed.every((part) => /\[data-indicator-dir="(?:forward|back)"\]/.test(part)), delayed.join(" | "));
+  // 답변 모드와 아래 탭 알약이 각각 forward·back 규칙을 하나씩 둔다.
+  assert.ok(delayed.length === 4 && delayed.every((part) => /\[data-indicator-dir="(?:forward|back)"\]/.test(part)), delayed.join(" | "));
 });
 
 // cubic-bezier(x1, y1, x2, y2)를 이분법으로 푼다(x가 단조 증가하므로 수렴한다).
@@ -848,8 +981,7 @@ function linearEasing(source) {
 }
 
 test("선택 표시: 전환 도중 다시 고르면 맞는 방향은 늘어나고, 어긋난 방향도 표식이 사라지지 않는다", () => {
-  const { css, rule } = indicatorCss();
-  const tokens = rule(".mode-group");
+  const { css, rule, tokens } = indicatorCss();
   const duration = toMs(tokens.match(/--indicator-duration:\s*([^;]+);/)[1]);
   const lag = toMs(tokens.match(/--indicator-lag:\s*([^;]+);/)[1]);
   const trailMs = toMs(tokens.match(/--indicator-trail:\s*([^;]+);/)[1]);
@@ -917,7 +1049,7 @@ test("선택 표시: linear() 스프링은 @supports 안에서만 쓰고 넘침�
   const supports = [...css.matchAll(/@supports \(transition-timing-function: linear\(0, 1\)\)\s*\{([\s\S]*?)\n\}/g)];
   assert.equal(supports.length, 1);
   const inside = supports[0][1];
-  assert.match(inside, /^\s*\.mode-group\s*\{/);
+  assert.match(inside, /^\s*\.mode-group,\s*\.tab-bar\s*\{/);
   const outside = css.replace(supports[0][0], "");
   assert.doesNotMatch(outside, /linear\(/, "@supports 밖에는 linear()가 없다");
   const points = inside.match(/--indicator-ease:\s*linear\(([^)]+)\)/)[1].split(",").map((part) => part.trim().split(/\s+/));
@@ -986,8 +1118,7 @@ test("선택 표시: 설계 문서에 웹 화면이 맞출 시간·곡선·토�
   assert.ok(at >= 0, "설계 절");
   const next = design.indexOf("\n## ", at + 1);
   const section = design.slice(at, next === -1 ? undefined : next);
-  const { rule, css } = indicatorCss();
-  const tokens = rule(".mode-group");
+  const { css, tokens } = indicatorCss();
   for (const name of ["duration", "lag", "trail"]) {
     const declared = tokens.match(new RegExp(`--indicator-${name}:\\s*([^;]+);`))[1].trim();
     assert.ok(section.includes(`\`--indicator-${name}: ${declared}\``), `${name} ${declared}`);
