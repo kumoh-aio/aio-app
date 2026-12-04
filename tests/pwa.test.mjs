@@ -30,7 +30,7 @@ const taskAFiles = ["assets/chat-client.mjs", "assets/chat-history.mjs", "assets
 const taskBFiles = ["assets/graduation-view.mjs", "assets/calendar-view.mjs"];
 
 // 셸 캐시 판을 올릴 때는 이 숫자만 바꾼다. 기대 목록은 모두 여기서 만든다.
-const SHELL_VERSION = 31;
+const SHELL_VERSION = 32;
 const shellCache = (version) => `aio-shell-v${version}`;
 const CURRENT_SHELL = shellCache(SHELL_VERSION);
 const OLD_SHELLS = Array.from({ length: SHELL_VERSION }, (_, version) => shellCache(version));
