@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   compareVersions, initReleaseUpdate, parseRelease, RELEASE_URL, SKIPPED_VERSION_KEY,
@@ -220,6 +221,31 @@ test("names and describes the modal, cycles focus, and opens the validated APK",
   assert.equal(dialog.open, false);
   assert.equal(document.activeElement, trigger);
   assert.equal(nodes.some((node) => (node.textContent ?? "").includes("테스트용")), false);
+});
+
+test("styles the release dialog and its actions in the neumorphic theme", async () => {
+  const environment = fixture();
+  await environment.start();
+  const { dialog } = environment;
+  const [later, download] = [...dialog.walk()].filter((node) => node.tagName === "BUTTON");
+  assert.equal(later.className, "release-update-later");
+  assert.equal(download.className, "release-update-download");
+
+  const css = readFileSync(new URL("../web/assets/app.css", import.meta.url), "utf8");
+  const panel = css.match(/^\.release-update\s*\{([^}]*)\}/m)?.[1] ?? "";
+  assert.match(panel, /\bborder:\s*var\(--border-card\);/);
+  assert.match(panel, /\bbox-shadow:\s*var\(--shadow-card\);/);
+
+  const theme = css.match(/^html\[data-theme="neumorphic"\]\s*\{([^}]*)\}/m)?.[1] ?? "";
+  assert.match(theme, /--border-card:\s*0;/);
+  assert.match(theme, /--shadow-card:\s*var\(--shadow-raised\);/);
+  assert.match(css, /^html\[data-theme="neumorphic"\] :is\([^{]*\.release-update button\s*\)\s*\{[^}]*\bbox-shadow:\s*var\(--shadow-raised\);/m);
+  assert.match(css, /^html\[data-theme="neumorphic"\] :is\([^{]*\.release-update button\s*\):active\s*\{[^}]*\bbox-shadow:\s*var\(--shadow-recessed\);/m);
+
+  const primary = css.match(/^\.release-update \.release-update-download\s*\{([^}]*)\}/m)?.[1] ?? "";
+  assert.match(primary, /\bbackground:\s*var\(--color-school-blue\);/);
+  assert.match(primary, /^\s*color:\s*var\(--color-on-accent\);/m);
+  assert.match(primary, /\bborder-color:\s*transparent;/);
 });
 
 test("Later and Esc remember only the skipped version and allow a newer prompt", async () => {
