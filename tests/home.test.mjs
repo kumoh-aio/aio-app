@@ -616,65 +616,123 @@ test("app.css: 키보드 포커스 표시가 카드·입력칸·타일 그림자
   assert.match(css, /--focus-color:\s*var\(--color-school-blue\)/);
 });
 
-test("app.css: 카드·입력·안내 카드 토큰 7개는 :root와 음각양각 블록에서만 선언하고 다크 블록에서는 다시 선언하지 않는다", () => {
-  const css = read("../web/assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  const TOKENS = ["--shadow-card", "--shadow-input", "--shadow-guided", "--surface-card", "--surface-input", "--border-card", "--border-control"];
-  const NEUMORPHIC_TOKENS = ["--border-card", "--border-control", "--shadow-card", "--shadow-guided", "--shadow-input"];
-  const ROOT = ":root";
-  const NEUMORPHIC = 'html[data-theme="neumorphic"]';
-  const DARK = ':root[data-color-mode="dark"]';
-  const DARK_MEDIA = "@media (prefers-color-scheme: dark)";
+// CSS 이스케이프(\63 , \-)를 풀어 실제 속성 이름으로 만든다. CSS Syntax Level 3의 escape 규칙을 따른다.
+function unescapeCssName(name) {
+  return name.replace(/\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|([^\r\n\f]))/g, (_, hex, ch) => {
+    if (!hex) return ch;
+    const code = parseInt(hex, 16);
+    return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? "�" : String.fromCodePoint(code);
+  });
+}
 
-  // 중괄호 깊이를 따라가며 블록마다 바깥 머리까지 이은 경로를 남긴다.
-  // 예: "@media (prefers-color-scheme: dark) > :root:not([data-color-mode=\"light\"])"
+// 주석·문자열·이스케이프를 건너뛰며 중괄호 깊이를 따라가고, 선언마다 바깥 머리까지 이은 블록 경로를 남긴다.
+// 예: "@media (prefers-color-scheme: dark) > :root:not([data-color-mode=\"light\"])"
+function cssDeclarations(css) {
+  const declarations = [];
   const blocks = [];
   const stack = [];
   let buffer = "";
-  for (const ch of css) {
-    if (ch === "{") {
-      stack.push({ header: buffer.trim(), body: "" });
+  const flush = () => {
+    const text = buffer.trim();
+    buffer = "";
+    if (!stack.length || !text) return;
+    let name = "";
+    let i = 0;
+    for (; i < text.length && text[i] !== ":"; i += 1) {
+      if (text[i] === "\\") {
+        name += text.slice(i, i + 2);
+        i += 1;
+      } else {
+        name += text[i];
+      }
+    }
+    if (i < text.length) declarations.push({ path: stack.join(" > "), name: unescapeCssName(name.trim()) });
+  };
+  for (let i = 0; i < css.length; i += 1) {
+    const ch = css[i];
+    if (ch === "/" && css[i + 1] === "*") {
+      const end = css.indexOf("*/", i + 2);
+      assert.ok(end >= 0, "app.css 주석이 닫히지 않는다");
+      i = end + 1;
+    } else if (ch === "\\") {
+      buffer += css.slice(i, i + 2);
+      i += 1;
+    } else if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < css.length && css[j] !== ch) j += css[j] === "\\" ? 2 : 1;
+      assert.ok(j < css.length, "app.css 문자열이 닫히지 않는다");
+      buffer += css.slice(i, j + 1);
+      i = j;
+    } else if (ch === "{") {
+      stack.push(buffer.trim().replace(/\s+/g, " "));
       buffer = "";
+      blocks.push(stack.join(" > "));
+    } else if (ch === ";") {
+      flush();
     } else if (ch === "}") {
-      const block = stack.pop();
-      assert.ok(block, "app.css 중괄호 짝이 맞지 않는다");
-      block.body += buffer;
-      blocks.push({ path: [...stack.map((b) => b.header), block.header], body: block.body });
-      buffer = "";
-    } else if (ch === ";" && stack.length) {
-      stack.at(-1).body += buffer + ch;
-      buffer = "";
+      flush();
+      assert.ok(stack.pop() !== undefined, "app.css 중괄호 짝이 맞지 않는다");
     } else {
       buffer += ch;
     }
   }
   assert.equal(stack.length, 0, "app.css 중괄호 짝이 맞지 않는다");
+  return { declarations, blocks };
+}
 
-  const found = new Map(TOKENS.map((token) => [token, []]));
-  for (const { path, body } of blocks) {
-    for (const [, name] of body.matchAll(/(?:^|;)\s*(--[\w-]+)\s*:/g)) {
-      if (found.has(name)) found.get(name).push(path.join(" > "));
-    }
-  }
+const PLACED_TOKENS = ["--shadow-card", "--shadow-input", "--shadow-guided", "--surface-card", "--surface-input", "--border-card", "--border-control"];
+const NEUMORPHIC_TOKENS = ["--border-card", "--border-control", "--shadow-card", "--shadow-guided", "--shadow-input"];
+const ROOT_SELECTOR = ":root";
+const NEUMORPHIC_SELECTOR = 'html[data-theme="neumorphic"]';
+const DARK_SELECTOR = ':root[data-color-mode="dark"]';
+const DARK_MEDIA = "@media (prefers-color-scheme: dark)";
 
-  const contexts = new Set(blocks.map(({ path }) => path.join(" > ")));
-  assert.ok(contexts.has(DARK), `${DARK} 블록이 있어야 검사가 의미 있다`);
-  assert.ok([...contexts].some((c) => c.startsWith(`${DARK_MEDIA} > `)), `${DARK_MEDIA} 블록이 있어야 검사가 의미 있다`);
-
-  for (const token of TOKENS) {
-    const places = found.get(token);
+function tokenPlacementProblems(css) {
+  const { declarations, blocks } = cssDeclarations(css);
+  const problems = [];
+  if (!blocks.includes(DARK_SELECTOR)) problems.push(`${DARK_SELECTOR} 블록이 있어야 검사가 의미 있다`);
+  if (!blocks.some((b) => b.startsWith(`${DARK_MEDIA} > `))) problems.push(`${DARK_MEDIA} 블록이 있어야 검사가 의미 있다`);
+  for (const token of PLACED_TOKENS) {
+    const places = declarations.filter((d) => d.name === token).map((d) => d.path);
     const count = (selector) => places.filter((p) => p === selector).length;
-    assert.equal(count(ROOT), 1, `${token}: ${ROOT} 블록에 정확히 한 번 선언해야 한다 (찾은 위치: ${places.join(", ") || "없음"})`);
-    assert.equal(
-      count(NEUMORPHIC),
-      NEUMORPHIC_TOKENS.includes(token) ? 1 : 0,
-      NEUMORPHIC_TOKENS.includes(token)
-        ? `${token}: ${NEUMORPHIC} 블록에서 한 번 다시 선언해야 한다`
-        : `${token}: ${NEUMORPHIC} 블록에서 다시 선언하지 않고 ${ROOT} 값을 물려받아야 한다`,
-    );
+    if (count(ROOT_SELECTOR) !== 1) {
+      problems.push(`${token}: ${ROOT_SELECTOR} 블록에 정확히 한 번 선언해야 한다 (찾은 위치: ${places.join(", ") || "없음"})`);
+    }
+    const neumorphic = count(NEUMORPHIC_SELECTOR);
+    if (NEUMORPHIC_TOKENS.includes(token) && neumorphic !== 1) {
+      problems.push(`${token}: ${NEUMORPHIC_SELECTOR} 블록에서 한 번 다시 선언해야 한다 (${neumorphic}번)`);
+    }
+    if (!NEUMORPHIC_TOKENS.includes(token) && neumorphic !== 0) {
+      problems.push(`${token}: ${NEUMORPHIC_SELECTOR} 블록에서 다시 선언하지 않고 ${ROOT_SELECTOR} 값을 물려받아야 한다`);
+    }
     for (const place of places) {
-      assert.ok(place !== DARK, `${token}: ${DARK} 블록에서 다시 선언하면 안 된다`);
-      assert.ok(!place.startsWith(DARK_MEDIA), `${token}: ${place} 블록에서 다시 선언하면 안 된다`);
-      assert.ok(place === ROOT || place === NEUMORPHIC, `${token}: ${place} 선택자에서 선언하면 안 된다`);
+      if (place === DARK_SELECTOR || place.startsWith(DARK_MEDIA)) {
+        problems.push(`${token}: 다크 블록 ${place}에서 다시 선언하면 안 된다`);
+      } else if (place !== ROOT_SELECTOR && place !== NEUMORPHIC_SELECTOR) {
+        problems.push(`${token}: ${place} 선택자에서 선언하면 안 된다`);
+      }
     }
   }
+  return problems;
+}
+
+test("app.css: 카드·입력·안내 카드 토큰 7개는 :root와 음각양각 블록에서만 선언하고 다크 블록에서는 다시 선언하지 않는다", () => {
+  assert.deepEqual(tokenPlacementProblems(read("../web/assets/app.css")), []);
+});
+
+test("카드·입력·안내 카드 토큰 위치 검사는 이스케이프·문자열·주석을 CSS처럼 읽는다", () => {
+  const base = read("../web/assets/app.css");
+  const problemsWith = (extra) => tokenPlacementProblems(`${base}\n${extra}\n`);
+
+  // 이스케이프한 이름도 CSS는 같은 속성으로 읽으므로 잡아야 한다.
+  assert.ok(problemsWith(String.raw`:root[data-color-mode="dark"] { --shadow-\63 ard: none; }`).some((p) => p.includes("--shadow-card") && p.includes(DARK_SELECTOR)));
+  assert.ok(problemsWith(String.raw`:root[data-color-mode="dark"] { --border\-card: 0; }`).some((p) => p.includes("--border-card")));
+  // 문자열과 주석 안의 글자는 선언이 아니다.
+  assert.deepEqual(problemsWith(`.example { content: "; --shadow-card: 0;"; }`), []);
+  assert.deepEqual(problemsWith(`.example { content: '} --surface-card: red; {'; }`), []);
+  assert.deepEqual(problemsWith(`:root[data-color-mode="dark"] { /* --shadow-card: none; */ }`), []);
+  // 평범한 재선언도 선택자와 함께 알린다.
+  assert.ok(problemsWith(`@media (prefers-color-scheme: dark) { :root:not([data-color-mode="light"]) { --surface-input: red; } }`).some((p) => p.includes("--surface-input") && p.includes(DARK_MEDIA)));
+  assert.ok(problemsWith(`${NEUMORPHIC_SELECTOR} { --surface-card: red; }`).some((p) => p.includes("--surface-card") && p.includes(NEUMORPHIC_SELECTOR)));
+  assert.ok(problemsWith(`.answer-card { --border-control: 0; }`).some((p) => p.includes("--border-control") && p.includes(".answer-card")));
 });
