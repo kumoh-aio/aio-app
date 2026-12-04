@@ -993,9 +993,10 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.doesNotMatch(bubble, /#[\da-f]{3,8}\b|--color-navy/i, "남색 통짜 말풍선을 쓰지 않는다");
   const raised = css.match(/html\[data-theme="neumorphic"\] :is\(([^{}]*)\)\s*\{\s*border-color:\s*transparent;\s*box-shadow:\s*var\(--shadow-raised\);/)?.[1] ?? "";
   const raisedList = raised.split(",").map((part) => part.trim());
-  for (const selector of [".chip", ".chat-plus", "[data-demo-form] button:where(:enabled)", ".calendar-nav button", ".calendar-viewswitch button"]) {
+  for (const selector of [".chip:where(:enabled)", ".chat-plus", "[data-demo-form] button:where(:enabled)", ".calendar-nav button", ".calendar-viewswitch button"]) {
     assert.ok(raisedList.includes(selector), `${selector} 볼록`);
   }
+  assert.ok(!raisedList.includes(".chip"), "비활성 칩에는 볼록 그림자가 없다");
   assert.ok(!raisedList.includes("[data-demo-form] button"), "비활성 버튼에는 볼록 그림자가 없다");
   assert.match(css, /\.button-primary,\s*\.button-secondary\s*\{\s*min-height:\s*var\(--touch\);/);
   assert.match(rule(".button-secondary"), /border:\s*1px solid var\(--color-school-blue\);/);
@@ -1044,6 +1045,36 @@ test("아이오·졸업·일정: 말풍선·칩·버튼은 볼록, 입력 줄·�
   assert.doesNotMatch(screens, /#[\da-f]{3,8}\b|rgba?\(|gradient|backdrop-filter/i);
   const neumorphic = css.slice(css.indexOf('html[data-theme="neumorphic"] {'), css.indexOf(".appearance-option:has(input:focus-visible)"));
   assert.doesNotMatch(neumorphic, /#[\da-f]{3,8}\b|rgba?\(|gradient|backdrop-filter/i);
+});
+
+test("아이오 추천 질문 칩은 비활성 그림자 없이 대비와 터치 크기를 지킨다", () => {
+  const { css, rule } = indicatorCss();
+  const chip = rule(".chip");
+  assert.match(css, /--touch:\s*44px;/);
+  assert.match(chip, /min-width:\s*var\(--touch\);/);
+  assert.match(chip, /min-height:\s*var\(--touch\);/);
+  assert.match(chip, /border:\s*1px solid var\(--color-school-blue\);/);
+
+  const disabled = rule(".chip:disabled");
+  const neumorphic = rule('html[data-theme="neumorphic"] .chip:disabled');
+  assert.match(disabled, /opacity:\s*1;/);
+  assert.match(disabled, /color:\s*var\(--color-text-muted\);/);
+  assert.match(disabled, /border-color:\s*var\(--color-control-border\);/);
+  assert.match(disabled, /box-shadow:\s*none;/);
+  assert.match(neumorphic, /border-color:\s*transparent;/);
+  for (const state of [disabled, neumorphic]) {
+    assert.doesNotMatch(state, /\b(?:border|border-width|padding|min-width|min-height)\s*:/);
+  }
+
+  const fill = chip.match(/\bbackground:\s*([^;]+);/)?.[1];
+  const ink = disabled.match(/^\s*color:\s*([^;]+);/m)?.[1];
+  const border = disabled.match(/\bborder-color:\s*([^;]+);/)?.[1];
+  for (const [mode, resolve] of palettes()) {
+    assertContrast(resolve(ink), resolve(fill), 4.5, `${mode} disabled chip text`);
+    for (const face of [fill, "var(--color-paper)"]) {
+      assertContrast(resolve(border), resolve(face), 3, `${mode} flat chip border on ${face}`);
+    }
+  }
 });
 
 test("졸업 시연 버튼은 비활성 그림자 없이 대비와 터치 크기를 지킨다", () => {
@@ -2492,6 +2523,8 @@ test("설계 문서 화면 표는 평면·음각양각 열과 실제 바로가�
   // 채팅 입력창(.ask-input.chat-input)은 평면에서 컨트롤 경계, 음각양각에서 --shadow-input(오목)을 받는다.
   // 음각양각 입력 줄(.chat-form-row)도 따로 오목하다.
   const chat = rows["아이오 AI 채팅"];
+  assert.match(chat.flat, /추천 질문 칩은 강조색 경계\(응답 중에는 보조 글자색과 컨트롤 경계, 그림자 없음\)/);
+  assert.match(chat.raised, /추천 질문 칩은 활성일 때 볼록\(응답 중에는 보조 글자색과 투명 경계, 그림자 없음\)/);
   assert.ok((chat.flat.match(/([^,]+)은 컨트롤 경계/)?.[1].trim().split("·") ?? []).includes("입력창"), "평면 채팅 입력창 컨트롤 경계");
   assert.deepEqual(chat.raised.match(/([^,]+)은 오목/)?.[1].trim().split("·"), ["입력 줄", "입력창"], "음각양각 채팅 오목");
   assert.match(read("assets/chat-view.mjs"), /className: "ask-input chat-input"/);

@@ -766,6 +766,7 @@ html[data-theme="neumorphic"] .tile-badge {
 }
 
 .chip {
+  min-width: var(--touch);
   min-height: var(--touch);
   padding: 8px 14px;
   background: var(--surface-card);
@@ -777,7 +778,14 @@ html[data-theme="neumorphic"] .tile-badge {
   cursor: pointer;
 }
 
-.chip:disabled,
+.chip:disabled {
+  opacity: 1;
+  color: var(--color-text-muted);
+  border-color: var(--color-control-border);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
 .button-primary:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -1620,12 +1628,16 @@ html[data-theme="neumorphic"] .tab[aria-current="page"] {
 /* 아이오·졸업·일정 화면. 말풍선·답변 카드·일정 카드는 .card·--shadow-card로 이미 볼록하고,
    여기서는 테두리를 쓰던 칩·버튼을 볼록으로, 입력 줄·고른 날을 오목으로 바꾼다. */
 html[data-theme="neumorphic"] :is(
-  .chip, .chat-plus, [data-demo-form] button:where(:enabled),
+  .chip:where(:enabled), .chat-plus, [data-demo-form] button:where(:enabled),
   .calendar-nav button, .calendar-viewswitch button,
   .turn-action:where(:enabled), .version-step:where(:enabled), .release-update button
 ) {
   border-color: transparent;
   box-shadow: var(--shadow-raised);
+}
+
+html[data-theme="neumorphic"] .chip:disabled {
+  border-color: transparent;
 }
 
 html[data-theme="neumorphic"] :is(.chat-pen, .handwriting-pad button):enabled {
