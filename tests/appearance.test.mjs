@@ -13,6 +13,42 @@ const lightBg = "#E7ECF4";
 const darkBg = "#1B2432";
 const media = (scheme) => `(prefers-color-scheme: ${scheme})`;
 
+test("생각 과정 요약 줄이 화면 효과에 맞는 경계와 펼침 화살표를 표시한다", () => {
+  const css = read("assets/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const rule = (selector) => {
+    const match = rules.find(([, selectors]) => selectors.trim() === selector);
+    assert.ok(match, selector);
+    return match[2];
+  };
+
+  const flat = rule(":root");
+  const effect = rule('html[data-theme="neumorphic"]');
+  assert.match(flat, /--border-control:\s*1px solid var\(--color-control-border\);/);
+  assert.match(flat, /--shadow-input:\s*none;/);
+  assert.match(flat, /--touch:\s*44px;/);
+  assert.match(effect, /--border-control:\s*0;/);
+  assert.match(effect, /--shadow-input:\s*var\(--shadow-recessed\);/);
+  const panel = rule(".thinking");
+  assert.match(panel, /border:\s*var\(--border-control\);/);
+  assert.match(panel, /box-shadow:\s*var\(--shadow-input\);/);
+
+  const summary = rule(".thinking-summary");
+  assert.match(summary, /min-height:\s*var\(--touch\);/);
+  assert.match(summary, /list-style:\s*none;/);
+  assert.match(rule(".thinking-summary::-webkit-details-marker"), /display:\s*none;/);
+  assert.match(rule(".thinking-title"), /overflow-wrap:\s*anywhere;/);
+
+  const chevron = rule(".thinking-chevron");
+  const expanded = rule(".thinking[open] .thinking-chevron");
+  assert.match(chevron, /flex-shrink:\s*0;/);
+  assert.match(expanded, /transform:\s*rotate\(180deg\);/);
+  for (const state of [chevron, expanded]) {
+    assert.doesNotMatch(state, /\btransition(?:-[\w-]+)?\s*:/);
+  }
+});
+
+
 test("일정 필터는 라벨과 선택 상자를 띄우고 버튼 색을 즉시 바꾼다", () => {
   const css = read("assets/app.css");
   const label = css.match(/\.calendar-controls > label\s*\{([^}]+)\}/)?.[1];
