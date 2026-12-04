@@ -158,13 +158,19 @@ test(`activate removes only v0 through v${SHELL_VERSION - 1} app caches and pres
   assert.equal(calls.claimed, 1);
 });
 
-// 브라우저가 그리지 않는 HTML 주석은 검사 전에 걷어 낸다.
-const stripComments = (html) => html.replace(/<!--[\s\S]*?-->/g, "");
+// 브라우저가 그리지 않는 HTML 주석과 <template> 내용은 검사 전에 걷어 낸다.
+const stripInert = (html) => html.replace(/<!--[\s\S]*?-->/g, "").replace(/<template\b[\s\S]*?<\/template\s*>/gi, "");
+
+// 여는 태그에서 속성 값을 읽는다. 큰따옴표·작은따옴표·따옴표 없는 값을 모두 받는다.
+function attr(openTag, name) {
+  const match = openTag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i"));
+  return match ? match[1] ?? match[2] ?? match[3] : undefined;
+}
 
 // class 속성의 토큰을 모두 가진 여는 태그를 문서 순서대로 찾는다. 토큰 순서와 다른 토큰은 따지지 않는다.
 function openTags(html, classes) {
   return [...html.matchAll(/<([a-z][a-z0-9-]*)\b[^>]*>/gi)].flatMap((match) => {
-    const tokens = match[0].match(/\sclass="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    const tokens = (attr(match[0], "class") ?? "").split(/\s+/);
     return classes.every((name) => tokens.includes(name))
       ? [{ tag: match[1].toLowerCase(), index: match.index, text: match[0] }] : [];
   });
@@ -187,11 +193,11 @@ function tagBlock(html, start, tag) {
 
 const MORE_VIEW = /<section[^>]*data-view="more"/;
 const moreView = (html) => {
-  const markup = stripComments(html);
+  const markup = stripInert(html);
   return tagBlock(markup, markup.search(MORE_VIEW), "section");
 };
 
-test("more view and card blocks stop at their own closing tags and skip comments", () => {
+test("more view and card blocks stop at their own closing tags and skip inert markup", () => {
   const card = '<div class="card appearance-card"><fieldset class="appearance-group"><div>a</div></fieldset></div>'
     + '<fieldset class="appearance-group"></fieldset>';
   assert.equal(tagBlock(card, 0, "div").split("<fieldset").length, 2,
@@ -206,12 +212,20 @@ test("more view and card blocks stop at their own closing tags and skip comments
   assert.deepEqual(openTags(moreView(commented), ["install-card"]), [], "a commented-out card is not counted");
   const extra = '<div class="extra card appearance-card"></div><div class="card appearance-card"></div><div class="card"></div>';
   assert.equal(openTags(extra, ["card", "appearance-card"]).length, 2, "class tokens are counted regardless of other tokens");
+  const quoted = "<div class='extra card appearance-card'>가상 설정</div><div class=appearance-card data-class=card></div>"
+    + '<div class="card appearance-card"></div>';
+  assert.equal(openTags(quoted, ["card", "appearance-card"]).length, 2, "single-quoted class is counted and data-class is ignored");
+  assert.equal(attr("<section data-install='ios'>", "data-install"), "ios");
+  const templated = '<section data-view="more"><template><div class="card appearance-card">'
+    + '<fieldset class="appearance-group"></fieldset></div></template></section>';
+  assert.deepEqual(openTags(moreView(templated), ["appearance-card"]), [], "a card inside <template> is not counted");
+  assert.deepEqual(openTags(moreView(templated), ["appearance-group"]), [], "a group inside <template> is not counted");
 });
 
 test("more view replaces the empty card with static Android Chrome and iOS Safari install guides", () => {
   const html = read("web/index.html").toString();
-  // 주석을 걷어 낸 마크업에서 더보기 뷰의 짝이 맞는 </section>까지만 본다.
-  // 뷰 밖으로 옮기거나 주석으로 감싼 카드는 잡히지 않는다.
+  // 주석과 <template> 내용을 걷어 낸 마크업에서 더보기 뷰의 짝이 맞는 </section>까지만 본다.
+  // 뷰 밖으로 옮기거나 주석·template으로 감싼 카드는 잡히지 않는다.
   const view = moreView(html);
   assert.ok(view, "more view exists and closes");
   assert.doesNotMatch(view, /empty-state|들어갈 예정/);
@@ -219,7 +233,7 @@ test("more view replaces the empty card with static Android Chrome and iOS Safar
   // 설계 문서 더보기 행의 구분(카드 경계·볼록, 옵션 경계·오목)은 이 클래스 구성을 전제로 한다.
   // 개수는 class 토큰으로 센다. 다른 토큰이 붙은 같은 카드도 하나로 친다.
   const installCards = openTags(view, ["install-card"]);
-  assert.deepEqual(installCards.map((card) => card.text.match(/\sdata-install="([^"]*)"/)?.[1]), ["android", "ios"], "two install cards");
+  assert.deepEqual(installCards.map((card) => attr(card.text, "data-install")), ["android", "ios"], "two install cards");
   for (const [index, heading] of ["Android · Chrome", "iPhone · Safari"].entries()) {
     const { tag, text, index: start } = installCards[index];
     assert.equal(tag, "section");
