@@ -1592,6 +1592,24 @@ function compositeRgba(value, background) {
   ).toString(16).padStart(2, "0")).join("");
 }
 
+test("설계 문서의 질문 패널·채팅 색 표에 머리 행과 구분 행이 있다", () => {
+  const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const lines = design.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("| 질문 패널·내 말풍선 면 |"));
+  assert.ok(start >= 2, "질문 패널·채팅 색 표");
+  assert.deepEqual(lines.slice(start - 2, start), [
+    "| 이름 | 라이트 | 다크 |",
+    "| --- | --- | --- |",
+  ]);
+  const rows = lines.slice(start, start + 4).map((line) => line.match(/^\| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/)?.[1]);
+  assert.deepEqual(rows, [
+    "질문 패널·내 말풍선 면",
+    "질문 입력면·글자",
+    "질문 모드 묶음 면·비선택 글자",
+    "질문하기·채팅 보내기 면·글자",
+  ]);
+});
+
 test("질문 패널·말풍선·바로가기의 실제 배색과 합성 대비를 지킨다", () => {
   const { rule } = indicatorCss();
   const expected = [
