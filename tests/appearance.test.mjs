@@ -1289,12 +1289,24 @@ function modeCascade() {
     const types = (plain.replace(/\[[^\]]+\]/g, "").match(/(?:^|[\s>+~])[a-z][\w-]*|::[\w-]+/g) ?? []).length;
     return classes * 100 + types;
   };
+  // border 단축 속성은 빠진 값을 초깃값으로 되돌린다. var() 하나로 된 단축 값은 여기서 풀지 않는다.
+  const borderStyles = /^(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/;
+  const borderPart = (shorthand, prop) => {
+    if (/^var\(/.test(shorthand)) return undefined;
+    const parts = shorthand.split(" ");
+    const width = parts.find((part) => /^(?:\d+(?:\.\d+)?px|0|thin|medium|thick)$/.test(part));
+    const style = parts.find((part) => borderStyles.test(part));
+    const color = parts.find((part) => part !== width && part !== style);
+    return { "border-width": width ?? "medium", "border-style": style ?? "none", "border-color": color ?? "currentcolor" }[prop];
+  };
+  // 같은 규칙 안에서는 나중 선언이 이기므로 단축 속성과 개별 속성을 적힌 순서대로 훑는다.
   const readProp = (declarations, prop) => {
-    if (declarations[prop] !== undefined) return declarations[prop];
-    const border = declarations.border?.match(/^(\d+px) solid (.+)$/);
-    if (prop === "border-width" && border) return border[1];
-    if (prop === "border-color" && border) return border[2];
-    return undefined;
+    let found;
+    for (const [name, raw] of Object.entries(declarations)) {
+      if (name === prop) found = raw;
+      else if (name === "border" && prop.startsWith("border-")) found = borderPart(raw, prop) ?? found;
+    }
+    return found;
   };
   const value = (selectors, prop) => rules
     .filter((rule) => selectors.includes(rule.selector) && readProp(rule.declarations, prop) !== undefined)
@@ -1334,6 +1346,7 @@ test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시�
   // 평면 instant: 버튼이 면색 채움과 2px 강조색 경계를 그리고 표식은 숨는다.
   assert.equal(value(buttons.flatInstant, "background"), "var(--color-surface)");
   assert.equal(value(buttons.flatInstant, "border-width"), "2px");
+  assert.equal(value(buttons.flatInstant, "border-style"), "solid");
   assert.equal(value(buttons.flatInstant, "border-color"), "var(--color-school-blue)");
   assert.equal(value(buttons.flatInstant, "box-shadow"), undefined);
   assert.equal(value(marks.flatInstant, "opacity"), "0");
@@ -1343,6 +1356,7 @@ test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시�
   assert.equal(value(marks.flatReady, "opacity"), "1");
   assert.equal(value(marks.flatReady, "background"), "var(--color-surface)");
   assert.equal(value(marks.flatReady, "border-width"), "2px");
+  assert.equal(value(marks.flatReady, "border-style"), "solid", "경계 모양을 없애면 폭·색이 남아도 표식 경계가 사라진다");
   assert.equal(value(marks.flatReady, "border-color"), "var(--color-school-blue)");
   assert.equal(value(marks.flatReady, "box-shadow"), undefined);
   // 음각양각 instant: 버튼이 오목하고 경계는 투명하며 표식은 숨는다.
