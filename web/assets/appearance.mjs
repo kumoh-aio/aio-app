@@ -15,7 +15,7 @@ function restore(storage, { key, values }) {
   return values[0];
 }
 
-export function mountAppearance({ doc, storage }) {
+export function mountAppearance({ doc, storage, setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout }) {
   const selected = {
     color: restore(storage, settings.color),
     effect: restore(storage, settings.effect),
@@ -24,7 +24,9 @@ export function mountAppearance({ doc, storage }) {
   const inputs = doc.querySelectorAll("input[data-appearance]");
   const meta = doc.querySelectorAll('meta[name="theme-color"]');
   const toggle = doc.getElementById("theme-toggle");
+  const status = doc.getElementById("theme-status");
   const systemDark = doc.defaultView?.matchMedia?.("(prefers-color-scheme: dark)");
+  let statusTimer;
 
   function nextColor() {
     const dark = selected.color === "system" ? systemDark?.matches : selected.color === "dark";
@@ -72,7 +74,16 @@ export function mountAppearance({ doc, storage }) {
     });
   }
 
-  toggle?.addEventListener("click", () => select("color", nextColor()));
+  toggle?.addEventListener("click", () => {
+    const color = nextColor();
+    select("color", color);
+    if (!status) return;
+    clearTimeout(statusTimer);
+    status.textContent = color === "dark" ? "다크 모드" : "라이트 모드";
+    statusTimer = setTimeout(() => {
+      status.textContent = "";
+    }, 2000);
+  });
   systemDark?.addEventListener?.("change", () => {
     if (selected.color === "system") renderToggle();
   });

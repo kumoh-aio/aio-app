@@ -228,19 +228,59 @@ a {
   color: var(--color-school-blue);
 }
 
+.theme-control {
+  position: relative;
+  flex: 0 0 var(--touch);
+}
+
 .theme-toggle {
+  position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
-  flex: 0 0 var(--touch);
   width: var(--touch);
   height: var(--touch);
   padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-school-blue);
+  cursor: pointer;
+}
+
+.theme-toggle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 36px;
+  height: 36px;
   background: var(--surface-card);
   border: var(--border-control);
   border-radius: 50%;
   box-shadow: var(--shadow-card);
-  color: var(--color-school-blue);
-  cursor: pointer;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.theme-status {
+  position: absolute;
+  right: calc(100% + 4px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 10px;
+  background: var(--color-paper);
+  color: var(--color-text);
+  border: var(--border-control);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-input);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.theme-status:empty {
+  opacity: 0;
 }
 
 .theme-icon-sun {
@@ -376,7 +416,7 @@ a {
   position: relative;
   isolation: isolate;
   display: inline-flex;
-  padding: 3px;
+  padding: 2px;
   background: var(--color-paper);
   border: var(--border-control);
   box-shadow: var(--shadow-input);
@@ -384,16 +424,24 @@ a {
 }
 
 .mode-button {
-  min-height: var(--touch);
+  position: relative;
+  height: 32px;
   min-width: var(--touch);
-  padding: 0 12px;
+  padding: 0 11px;
   background: transparent;
   border: 2px solid transparent;
   border-radius: var(--radius-pill);
   color: var(--mode-idle-ink);
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color var(--transition), color var(--transition);
+}
+
+.mode-button::after {
+  content: "";
+  position: absolute;
+  inset: -8px -2px;
 }
 
 .mode-button[aria-pressed="true"] {
@@ -1877,12 +1925,16 @@ html[data-theme="neumorphic"] .button-secondary {
 }
 
 html[data-theme="neumorphic"] :is(
-  .theme-toggle, .tile, .faq-item, .campus-link, .button-primary,
+  .tile, .faq-item, .campus-link, .button-primary,
   .button-secondary, .appearance-option, .tab,
   .chip, .chat-plus, [data-demo-form] button:where(:enabled),
   .calendar-nav button, .calendar-viewswitch button,
   .turn-action:where(:enabled), .version-step:where(:enabled), .release-update .release-update-later
 ):where(:not(.chat-send):not(:disabled):not([aria-disabled="true"])):active {
+  box-shadow: var(--shadow-recessed);
+}
+
+html[data-theme="neumorphic"] .theme-toggle:where(:not(:disabled):not([aria-disabled="true"])):active::before {
   box-shadow: var(--shadow-recessed);
 }
 
@@ -2078,7 +2130,7 @@ html[data-theme="neumorphic"] :is(
   --indicator-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 감쇠비 0.8 스프링을 5~10% 간격으로 뽑은 값. 넘침은 1.5% 안이라 세그먼트 안쪽 여백 3px을 벗어나지 않는다. */
+/* 감쇠비 0.8 스프링을 5~10% 간격으로 뽑은 값. */
 @supports (transition-timing-function: linear(0, 1)) {
   .mode-group,
   .tab-bar {
@@ -2090,8 +2142,8 @@ html[data-theme="neumorphic"] :is(
 .mode-group[data-indicator]::before {
   content: "";
   position: absolute;
-  top: 3px;
-  bottom: 3px;
+  top: 2px;
+  bottom: 2px;
   left: var(--indicator-left, 0px);
   right: var(--indicator-right, 0px);
   min-width: 24px;
