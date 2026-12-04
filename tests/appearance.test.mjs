@@ -1446,6 +1446,8 @@ function cssRuleList(css) {
       }
       const end = css.indexOf("}", i);
       assert.ok(end > i, `닫히지 않은 규칙: ${prelude}`);
+      // CSS 중첩(규칙 안의 규칙)은 이 추출기가 풀지 않는다. 읽지 못한 규칙을 건너뛰지 않고 실패한다.
+      assert.ok(!css.slice(i + 1, end).includes("{"), `중첩 규칙은 쓰지 않는다: ${prelude}`);
       // 마지막 선언은 세미콜론 없이 끝나도 적용되므로 본문 끝도 선언의 끝으로 본다.
       // 같은 속성을 두 번 적을 수 있어 적힌 순서의 목록으로 둔다.
       const declarations = [...css.slice(i + 1, end).matchAll(/([\w-]+)\s*:\s*([^;]*[^;\s])\s*(?:;|$)/g)]
@@ -1620,14 +1622,21 @@ function modeModel(css = indicatorCss().css) {
     }
     return { match, specificity };
   };
-  // html에 닿는 규칙의 사용자 지정 속성으로 토큰을 푼다. @media 조건은 참으로 본다.
+  // html에 닿는 규칙의 사용자 지정 속성으로 토큰을 푼다. 기기 색 설정(os)을 변형으로 두고
+  // @media (prefers-color-scheme: …)만 그 값으로 평가한다. 다른 조건으로 감싼 html 토큰은 풀 수 없으므로 실패한다.
   // 일반 속성과 같은 순서(!important → 구체성 → 순서)로 고르고, 값에서 !important를 뗀다.
   // 맞는지 알 수 없는 규칙(:hover 등)이 html에서 토큰을 바꾸면 결과를 정할 수 없으므로 실패한다.
-  const tokensFor = (chain) => {
+  const mediaHolds = (atRules, os, label) => atRules.every((at) => {
+    const scheme = at.match(/^@media\s*\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)$/i);
+    assert.ok(scheme, `html 토큰을 감싼 조건을 풀 수 없다: ${at} ${label}`);
+    return scheme[1].toLowerCase() === os;
+  });
+  const tokensFor = (chain, os) => {
     const entries = [];
     for (const rule of customRules) {
       const { match, specificity } = matchRule(rule, chain, 0, null);
-      if (match === NO_MATCH) continue;
+      if (match === NO_MATCH || !rule.declarations.some(([prop]) => prop.startsWith("--"))) continue;
+      if (!mediaHolds(rule.atRules, os, rule.selectorText)) continue;
       rule.declarations.forEach(([prop, raw], at) => {
         if (!prop.startsWith("--")) return;
         assert.equal(match, MATCH, `조건을 알 수 없는 규칙이 html 토큰을 바꾼다: ${rule.selectorText} { ${prop}: ${raw} }`);
@@ -1721,7 +1730,8 @@ function modeModel(css = indicatorCss().css) {
 
   const variants = [];
   for (const view of ["home", "aio"]) for (const mode of ["fast", "deep"]) for (const dir of ["forward", "back"]) {
-    for (const colorMode of ["system", "light", "dark"]) variants.push({ view, mode, dir, colorMode });
+    // 앱 색 모드(data-color-mode)와 기기 색 설정(prefers-color-scheme)을 따로 바꿔 본다.
+    for (const colorMode of ["system", "light", "dark"]) for (const os of ["light", "dark"]) variants.push({ view, mode, dir, colorMode, os });
   }
   const cache = new Map();
   // target: "button"(state.pressed가 false면 고르지 않은 버튼), "group", "before"(그룹의 ::before)
@@ -1730,7 +1740,7 @@ function modeModel(css = indicatorCss().css) {
     if (cache.has(key)) return cache.get(key);
     const results = variants.map((variant) => {
       const chain = chainFor({ ...variant, theme: state.theme, indicator: state.indicator, pressed: state.pressed !== false });
-      const tokens = tokensFor(chain);
+      const tokens = tokensFor(chain, variant.os);
       const groupAt = chain.length - 2;
       // 조상 요소에서 토큰을 다시 정의하면 위에서 푼 색·경계가 달라진다.
       for (let k = 1; k < groupAt; k++) {
@@ -1777,11 +1787,12 @@ function modeModel(css = indicatorCss().css) {
   const systemBlock = block(/@media \(prefers-color-scheme: dark\)\s*\{[^{}]+\{([^{}]*)\}/);
   const neuBlock = block(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/);
   assert.ok(rootBlock["color-school-blue"] && darkBlock["color-school-blue"] && systemBlock["color-school-blue"] && neuBlock["shadow-input"], "기준 토큰 블록");
-  const canonical = (theme, colorMode) => ({
+  // 시스템 다크 블록은 기기 설정이 다크이고 앱 색 모드가 라이트가 아닐 때만 적용된다.
+  const canonical = (theme, colorMode, os) => ({
     ...rootBlock,
     ...(theme === "neu" ? neuBlock : {}),
     ...(colorMode === "dark" ? darkBlock : {}),
-    ...(colorMode !== "light" ? systemBlock : {}),
+    ...(os === "dark" && colorMode !== "light" ? systemBlock : {}),
   });
   const resolveDeep = (raw, tokens, depth = 0) => {
     assert.ok(depth < 12, `토큰이 끝없이 이어진다: ${raw}`);
@@ -1796,8 +1807,8 @@ function modeModel(css = indicatorCss().css) {
     assert.equal(values.size, 1, `변형마다 ${prop} 값이 다르다: ${target} ${JSON.stringify(state)} ${[...values].join(" / ")}`);
     for (const { variant, tokens, map } of results) {
       if (map[prop] === undefined) continue;
-      assert.equal(resolveDeep(map[prop], tokens), resolveDeep(map[prop], canonical(state.theme, variant.colorMode)),
-        `${target} ${prop}의 실제 토큰 값이 기준과 다르다: ${JSON.stringify(state)} ${variant.colorMode}`);
+      assert.equal(resolveDeep(map[prop], tokens), resolveDeep(map[prop], canonical(state.theme, variant.colorMode, variant.os)),
+        `${target} ${prop}의 실제 토큰 값이 기준과 다르다: ${JSON.stringify(state)} 앱 ${variant.colorMode} · 기기 ${variant.os}`);
     }
     return results[0].map[prop];
   };
@@ -1806,10 +1817,12 @@ function modeModel(css = indicatorCss().css) {
   // 확정된 규칙에서도 보이는 값만 쓴다. 캐스케이드에서 질 선언이라도 숨기는 값이면 실패로 본다.
   const hideProps = new Set(["opacity", "visibility", "display", "content-visibility", "clip", "clip-path", "filter", "backdrop-filter",
     "transform", "translate", "rotate", "scale", "zoom", "mask", "mask-image", "-webkit-mask", "-webkit-mask-image"]);
+  // CSS 키워드는 대소문자를 가리지 않으므로 소문자로 바꿔 본다(display: NONE도 숨김이다).
   const visibleValue = (prop, raw) => {
-    if (prop === "opacity") return raw === "1";
-    if (prop === "visibility") return raw === "visible";
-    if (prop === "display") return !/^(?:none|contents)$/.test(raw);
+    const value = raw.trim().toLowerCase();
+    if (prop === "opacity") return value === "1";
+    if (prop === "visibility") return value === "visible";
+    if (prop === "display") return !/^(?:none|contents)$/.test(value);
     return false;
   };
   const assertVisibleChain = (state) => {
@@ -1956,6 +1969,10 @@ test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨�
     "그룹 통째로 숨김": `${css}\n[class~="mode-group"][data-indicator="ready"] {\n  opacity: 0;\n}\n`,
     "!important로 덮은 html 토큰": `${css}\nhtml {\n  --shadow-recessed: none !important;\n}\n`,
     "조건을 알 수 없는 html 토큰": `${css}\nhtml:hover {\n  --shadow-recessed: none;\n}\n`,
+    "기기 라이트·앱 시스템 색에서 그림자 토큰 제거": css.replace("\n@media (prefers-color-scheme: dark) {",
+      '\n:root[data-color-mode="system"] {\n  --shadow-recessed: none;\n}\n\n@media (prefers-color-scheme: dark) {'),
+    "중첩 규칙": `${css}\nhtml {\n  & .mode-group[data-indicator="ready"]::before {\n    border-left: 0;\n  }\n}\n`,
+    "대문자 키워드로 숨김": `${css}\n.ask-actions {\n  display: NONE;\n}\n`,
     "조상 동작 줄 숨김": `${css}\n.ask-actions {\n  visibility: hidden;\n}\n`,
   };
   assertModeStates(css);
