@@ -68,7 +68,7 @@ function worker(scope = "https://example.invalid/app/", fetchResponse = () => "n
       keys: async () => ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4",
         "aio-shell-v5", "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10",
         "aio-shell-v11", "aio-shell-v12", "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "aio-shell-v16",
-        "aio-shell-v17", "aio-shell-v18", "aio-shell-v19", "aio-shell-v20", "aio-shell-v21", "aio-shell-v22", "aio-shell-v017", "unrelated"],
+        "aio-shell-v17", "aio-shell-v18", "aio-shell-v19", "aio-shell-v20", "aio-shell-v21", "aio-shell-v22", "aio-shell-v23", "aio-shell-v017", "unrelated"],
       delete: async (name) => calls.deleted.push(name) },
     fetch: async (request, options) => {
       calls.fetched.push({ request, cache: options?.cache });
@@ -133,12 +133,12 @@ test("precache files exist or are generated icons", async () => {
   }
 });
 
-test("activate removes only v0 through v20 app caches and preserves v21, newer v22, v017 and unrelated caches", async () => {
+test("activate removes only v0 through v21 app caches and preserves v22, newer v23, v017 and unrelated caches", async () => {
   const { events, calls } = worker();
   let pending;
   events.install({ waitUntil: (promise) => { pending = promise; } });
   await pending;
-  assert.deepEqual(calls.opened, ["aio-shell-v21"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v22"]);
   assert.ok(calls.added.includes("https://example.invalid/app/assets/send-icon.mjs"), "send icon module is cached");
   assert.ok(calls.added.includes("https://example.invalid/app/assets/release-update.mjs"), "release update module is cached");
   events.activate({ waitUntil: (promise) => { pending = promise; } });
@@ -146,8 +146,8 @@ test("activate removes only v0 through v20 app caches and preserves v21, newer v
   assert.deepEqual(calls.deleted,
     ["aio-shell-v0", "aio-shell-v1", "aio-shell-v2", "aio-shell-v3", "aio-shell-v4", "aio-shell-v5",
       "aio-shell-v6", "aio-shell-v7", "aio-shell-v8", "aio-shell-v9", "aio-shell-v10", "aio-shell-v11", "aio-shell-v12",
-      "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "aio-shell-v16", "aio-shell-v17", "aio-shell-v18", "aio-shell-v19", "aio-shell-v20"]);
-  for (const kept of ["aio-shell-v21", "aio-shell-v22", "aio-shell-v017", "unrelated"]) {
+      "aio-shell-v13", "aio-shell-v14", "aio-shell-v15", "aio-shell-v16", "aio-shell-v17", "aio-shell-v18", "aio-shell-v19", "aio-shell-v20", "aio-shell-v21"]);
+  for (const kept of ["aio-shell-v22", "aio-shell-v23", "aio-shell-v017", "unrelated"]) {
     assert.ok(!calls.deleted.includes(kept), `${kept} is preserved`);
   }
   assert.equal(calls.claimed, 1);
@@ -248,7 +248,7 @@ test("listed CSS GET refreshes the old shell entry for the next offline load", a
   online = false;
   const offlineCss = await fetchShell(events, request);
   assert.equal(await offlineCss.text(), ".tab-bar::before { content: ''; }");
-  assert.deepEqual(calls.opened, ["aio-shell-v21", "aio-shell-v21"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v22", "aio-shell-v22"]);
 });
 
 test("a shell cache write failure still returns the online response", async () => {
@@ -258,7 +258,7 @@ test("a shell cache write failure still returns the online response", async () =
   cache.match = async () => assert.fail("a successful fetch needs no fallback");
   const request = { url: "https://example.invalid/app/index.html", method: "GET" };
   assert.equal(await fetchShell(events, request), fresh);
-  assert.deepEqual(calls.opened, ["aio-shell-v21"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v22"]);
 });
 
 test("listed GET falls back to the shell cache only when fetch rejects", async () => {
@@ -271,7 +271,7 @@ test("listed GET falls back to the shell cache only when fetch rejects", async (
     return "cached";
   };
   assert.equal(await fetchShell(events, request), "cached");
-  assert.deepEqual(calls.opened, ["aio-shell-v21"]);
+  assert.deepEqual(calls.opened, ["aio-shell-v22"]);
 
   cache.match = async () => undefined;
   await assert.rejects(fetchShell(events, request), (error) => error === offline);
