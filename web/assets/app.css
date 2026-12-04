@@ -1144,6 +1144,12 @@ html[data-theme="neumorphic"] .grad-bar {
   align-items: center;
 }
 
+.calendar-controls > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .calendar-list {
   display: grid;
   gap: var(--gap);
@@ -1225,7 +1231,6 @@ html[data-theme="neumorphic"] .grad-bar {
   color: var(--color-text);
   font: inherit;
   cursor: pointer;
-  transition: background-color var(--transition), color var(--transition);
 }
 
 .calendar-viewswitch button:first-child:not(:last-child) {
