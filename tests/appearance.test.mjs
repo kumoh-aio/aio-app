@@ -334,8 +334,6 @@ test("달력 격자는 9% 헤어라인과 대체 경계를 쓰고 좁은 화면�
   assert.match(rule(".calendar-bar.is-continued-after"), /border-right-width:\s*0/);
   assert.match(rule(".calendar-day.is-weekend"), /background:\s*var\(--color-cal-weekend\)/);
   assert.match(rule(".calendar-day.is-outside"), /color:\s*var\(--color-text-muted\)/);
-  assert.match(css, /\.calendar-day\.is-today > [^{]+\{[^}]*color:\s*var\(--color-school-blue\);[^}]*box-shadow:\s*inset 0 0 0 1px var\(--color-school-blue\)/);
-  assert.match(rule(".calendar-day.is-selected"), /box-shadow:\s*inset 0 0 0 2px var\(--color-school-blue\)/);
   assert.match(css, /\.calendar-viewswitch button,\s*\.calendar-nav button \{[^}]*min-width:\s*var\(--touch\);\s*min-height:\s*var\(--touch\)/);
   for (const name of ["enroll", "exam", "holiday", "register", "other"]) {
     assert.match(css, new RegExp(`\\.calendar-cat-${name} \\{ --cal-bg: var\\(--color-cal-${name}-bg\\); --cal-ink: var\\(--color-cal-${name}-ink\\); \\}`));
@@ -349,6 +347,44 @@ test("달력 격자는 9% 헤어라인과 대체 경계를 쓰고 좁은 화면�
   assert.ok(calendarAt < css.indexOf(".more {"), "달력 규칙은 더보기 구역 앞에 둔다");
   assert.ok(calendarAt < css.lastIndexOf(":focus-visible"));
   assert.doesNotMatch(css.slice(calendarAt, css.indexOf(".more {")), /gradient|backdrop-filter/);
+});
+
+test("오늘 원은 숫자에 두고 모드별 선택 그림자는 칸 전체에 둔다", () => {
+  const { css, rule } = indicatorCss();
+  const cell = ".calendar-day";
+  const number = " > :first-child:not(.calendar-dots, .calendar-more)";
+  const neumorphic = 'html[data-theme="neumorphic"] ';
+  const today = `${cell}.is-today${number}`;
+  const selected = `${cell}.is-selected`;
+
+  assert.match(rule(cell + number), /border-radius:\s*var\(--radius-pill\);/);
+  assert.match(rule(today), /color:\s*var\(--color-school-blue\);/);
+  assert.match(rule(today), /box-shadow:\s*inset 0 0 0 1px var\(--color-school-blue\);/);
+  assert.match(rule(selected), /box-shadow:\s*inset 0 0 0 2px var\(--color-school-blue\);/);
+  assert.match(rule(neumorphic + selected), /box-shadow:\s*var\(--shadow-recessed\);/);
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (selector.includes(`${cell}.is-today`)) assert.equal(selector.trim(), today);
+    if (selector.includes(selected) && selector.includes(">")) {
+      assert.doesNotMatch(body, /box-shadow\s*:/, selector);
+    }
+  }
+});
+
+test("달력 와이어프레임은 화면 폭과 입체 효과별로 오늘과 선택을 따로 표시한다", () => {
+  const design = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8");
+  assert.match(design, /두 모드 모두 오늘[^\n]*날짜 숫자에 1px 강조색 안쪽 원/);
+  for (const width of ["넓은 화면", "좁은 화면"]) {
+    const section = design.split(/\r?\n(?=### )/).find((part) => part.startsWith(`### ${width} (`)) ?? "";
+    const wireframe = section.match(/```text([\s\S]*?)```/)?.[1] ?? "";
+    assert.match(wireframe, /평면[^\n]*격자선[^\n]*주말 배경[^\n]*2px 안쪽 선/);
+    assert.match(wireframe, /음각양각[^\n]*볼록한 달력 면[^\n]*오목한 선택 칸/);
+    const [flat, raised] = wireframe.split("음각양각");
+    assert.match(flat, /\[8\] 선택만, \(10\) 오늘만/);
+    assert.match(flat, /\[\(10\)\] 오늘\+선택/);
+    assert.match(raised, /\{8\} 선택만, \(10\) 오늘만/);
+    assert.match(raised, /\{\(10\)\} 오늘\+선택/);
+    assert.doesNotMatch(wireframe, /┃/);
+  }
 });
 
 test("달력은 320px과 375px에서 두 색·두 입체 효과 모두 44px 이상인 일곱 열을 확보한다", () => {

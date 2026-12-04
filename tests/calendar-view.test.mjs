@@ -231,6 +231,43 @@ test("달력 기본 보기, 키보드 포커스와 메모리 탐색", () => with
   assert.equal(s.calls.length, 1);
 }));
 
+test("달력에서 오늘과 선택 날짜를 독립적으로 알림", () => withoutStorage(async () => {
+  const s = setup(async () => response([event("01")]), { calendar: true, today: "2027-03-31" });
+  await s.view.refresh();
+  const cells = () => s.root.byClass("calendar-day");
+  const currentCells = () => cells().filter((cell) => cell.attributes.has("aria-current"));
+  const selectedCells = () => cells().filter((cell) => cell.getAttribute("aria-selected") === "true");
+  const tabStops = () => cells().filter((cell) => cell.getAttribute("tabindex") === "0");
+  assert.equal(currentCells().length, 1);
+  const [marchToday] = currentCells();
+  assert.equal(marchToday.getAttribute("role"), "gridcell");
+  assert.equal(marchToday.getAttribute("aria-current"), "date");
+  assert.equal(marchToday.getAttribute("aria-label"), "2027-03-31, 일정 1개");
+  assert.equal(marchToday.children[0].className, "calendar-day-number");
+  assert.equal(marchToday.children[0].textContent, "31");
+  assert.deepEqual(selectedCells(), [marchToday]);
+  assert.deepEqual(tabStops(), [marchToday]);
+
+  marchToday.dispatch("keydown", { key: "ArrowRight" });
+  assert.equal(currentCells().length, 1);
+  assert.equal(selectedCells().length, 1);
+  const [aprilToday] = currentCells();
+  const [aprilSelected] = selectedCells();
+  assert.equal(aprilToday.getAttribute("aria-current"), "date");
+  assert.equal(aprilToday.getAttribute("aria-label"), "2027-03-31, 일정 1개");
+  assert.ok(aprilToday.className.split(" ").includes("is-outside"));
+  assert.equal(aprilToday.getAttribute("aria-selected"), "false");
+  assert.equal(aprilToday.getAttribute("tabindex"), "-1");
+  assert.deepEqual(tabStops(), [aprilSelected]);
+  assert.equal(aprilSelected.getAttribute("aria-label"), "2027-04-01, 일정 1개");
+  assert.equal(aprilSelected.attributes.has("aria-current"), false);
+  assert.equal(Element.active, aprilSelected);
+
+  aprilSelected.dispatch("keydown", { key: "PageDown" });
+  assert.match(selectedCells()[0].getAttribute("aria-label"), /^2027-05-01,/);
+  assert.deepEqual(currentCells(), []);
+}));
+
 test("같은 날 시험·휴일 카드는 목록과 날짜별 목록에 분류 클래스를 붙임", () => withoutStorage(async () => {
   const s = setup(async () => response([event("01", "가상 시험"), event("01", "가상 휴일")]),
     { calendar: true, today: "2027-03-01" });

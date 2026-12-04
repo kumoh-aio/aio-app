@@ -111,9 +111,11 @@ export function mountCalendar({
       row.setAttribute("role", "row");
       for (const [column, day] of week.days.entries()) {
         const matches = events.filter((event) => event.starts_on <= day.date && eventEnd(event) >= day.date);
+        const isToday = day.date === today;
         const cell = element("div", "calendar-day" + (day.outside ? " is-outside" : "") +
-          (day.weekend ? " is-weekend" : "") + (day.date === today ? " is-today" : "") + (day.date === selected ? " is-selected" : ""));
+          (day.weekend ? " is-weekend" : "") + (isToday ? " is-today" : "") + (day.date === selected ? " is-selected" : ""));
         cell.setAttribute("role", "gridcell");
+        if (isToday) cell.setAttribute("aria-current", "date");
         cell.setAttribute("tabindex", day.date === selected ? "0" : "-1");
         cell.setAttribute("aria-selected", String(day.date === selected));
         cell.setAttribute("aria-label", `${day.date}, 일정 ${matches.length}개`);
