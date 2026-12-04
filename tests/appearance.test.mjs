@@ -696,6 +696,16 @@ test("아래 탭 알약: 하나의 ::before가 좌표를 따라 움직이고 rea
   // 평면 모드: 알약 경계는 강조색 2px(면 대비 3:1 이상은 대비 검사가 본다).
   assert.match(pill, /border:\s*2px solid var\(--color-school-blue\)/);
   assert.match(pill, /bottom:\s*calc\(6px \+ env\(safe-area-inset-bottom, 0px\)\)/, "아래 안전 영역 위에 놓인다");
+  // 알약은 탭 경계에 맞춰 바깥 2px에 강조색 테두리를 그린다. 같은 색 포커스 외곽선이 그 자리에 오면
+  // 고른 탭에 키보드 포커스가 들어와도 보이지 않으므로, 외곽선은 알약 테두리 안쪽으로 2px 이상 떨어뜨린다.
+  const pillEdge = Number(pill.match(/border:\s*(\d+)px solid/)?.[1]);
+  const focusWidth = Number(css.match(/--focus-width:\s*(\d+)px/)?.[1]);
+  const tabOffset = Number(rule(".tab").match(/--focus-offset:\s*(-?\d+)px/)?.[1]);
+  assert.ok(tabOffset < 0, `탭 포커스 외곽선은 안쪽: ${tabOffset}px`);
+  const outlineOuter = -tabOffset - focusWidth;
+  assert.ok(outlineOuter >= pillEdge + 2, `포커스 외곽선 바깥 끝 ${outlineOuter}px, 알약 테두리 ${pillEdge}px`);
+  assert.match(rule('.tab[aria-current="page"]'), /border-color:\s*var\(--color-school-blue\)/);
+  assert.match(rule(".tab"), /border:\s*1px solid transparent/, "알약 없는 선택 테두리도 바깥 1px라 외곽선과 떨어진다");
   assert.match(rule('.tab-bar[data-indicator="ready"]::before'), /opacity:\s*1/);
   assert.match(rule('.tab-bar[data-indicator="ready"] .tab[aria-current="page"]'), /border-color:\s*transparent/);
   // 탭 막대는 fixed라 이미 쌓임 맥락이다. 막대에 position을 다시 주지 않는다(위 검사가 본다).
