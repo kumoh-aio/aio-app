@@ -124,6 +124,7 @@ function element(attrs = {}) {
 function fakeDocument(dark = false) {
   const documentElement = element({ "data-theme": "neumorphic" });
   const toggle = element();
+  const status = { textContent: "" };
   const events = new Map();
   const systemDark = {
     matches: dark,
@@ -161,8 +162,8 @@ function fakeDocument(dark = false) {
       },
     },
     getElementById(id) {
-      assert.equal(id, "theme-toggle");
-      return toggle;
+      assert.ok(id === "theme-toggle" || id === "theme-status", id);
+      return id === "theme-toggle" ? toggle : status;
     },
     querySelectorAll(selector) {
       if (selector === 'meta[name="theme-color"]') return metas;
@@ -171,7 +172,7 @@ function fakeDocument(dark = false) {
     },
   };
   return {
-    doc, radios, metas, toggle, systemDark, root: documentElement,
+    doc, radios, metas, toggle, status, systemDark, root: documentElement,
     setSystemDark(matches) {
       systemDark.matches = matches;
       events.get("change")();
@@ -187,6 +188,30 @@ function storageFixture(initial = {}) {
     setItem: (key, value) => data.set(key, value),
   };
 }
+
+test("색 모드 안내는 버튼을 누를 때만 마지막 클릭부터 2초간 표시한다", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const screen = fakeDocument();
+  mountAppearance({ doc: screen.doc, storage: storageFixture(), setTimeout, clearTimeout });
+  assert.equal(screen.status.textContent, "");
+  screen.setSystemDark(true);
+  assert.equal(screen.status.textContent, "");
+  screen.radios.color.get("light").select();
+  screen.radios.effect.get("basic").select();
+  assert.equal(screen.status.textContent, "");
+
+  screen.toggle.click();
+  assert.equal(screen.status.textContent, "다크 모드");
+  assert.equal(screen.toggle.getAttribute("aria-label"), "라이트 모드로 바꾸기");
+  t.mock.timers.tick(1500);
+  screen.toggle.click();
+  assert.equal(screen.status.textContent, "라이트 모드");
+  assert.equal(screen.toggle.getAttribute("aria-label"), "다크 모드로 바꾸기");
+  t.mock.timers.tick(1999);
+  assert.equal(screen.status.textContent, "라이트 모드");
+  t.mock.timers.tick(1);
+  assert.equal(screen.status.textContent, "");
+});
 
 function assertAppearance({ root, radios, metas, toggle, systemDark }, color, effect) {
   assert.equal(root.getAttribute("data-color-mode"), color);
@@ -211,6 +236,7 @@ test("화면 설정은 두 값을 따로 복원하고 기기에 저장한다", (
   const storage = storageFixture({ [colorKey]: "dark", [effectKey]: "neumorphic" });
   mountAppearance({ doc: screen.doc, storage });
   assertAppearance(screen, "dark", "neumorphic");
+  assert.equal(screen.status.textContent, "");
 
   screen.radios.color.get("light").select();
   assertAppearance(screen, "light", "neumorphic");
@@ -287,8 +313,9 @@ test("스크립트 실행 전에도 시스템 색에 맞는 meta가 있고 더�
   const toggle = html.match(/<button\b[^>]*id="theme-toggle"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
   assert.match(toggle, /type="button"/);
   assert.match(toggle, /aria-label="(?:다크|라이트) 모드로 바꾸기"/);
+  assert.match(html, /<\/button>\s*<span id="theme-status" class="theme-status" role="status"><\/span>\s*<\/div>\s*<\/header>/);
   for (const icon of ["sun", "moon"]) {
-    assert.match(toggle, new RegExp('<svg\\b[^>]*class="[^"]*\\btheme-icon-' + icon + '\\b[^"]*"'));
+    assert.match(toggle, new RegExp('<svg\\b[^>]*class="theme-icon-' + icon + '"[^>]*width="20" height="20"'));
   }
   const metas = [...html.matchAll(/<meta\b[^>]*name="theme-color"[^>]*>/g)].map(([tag]) => [
     tag.match(/\bmedia="([^"]+)"/)?.[1],
@@ -1266,15 +1293,26 @@ test("움직임 줄이기: 알약·누름 전환과 타일 눌림 축소를 끈�
   }
 });
 
-test("색 모드 버튼은 44px 원형이고 CSS에서 화면 색에 맞는 아이콘과 포커스를 그린다", () => {
+test("색 모드 버튼은 44px 영역에 36px 원을 그리고 안내를 움직임 없이 표시한다", () => {
   const { css, rule } = indicatorCss();
   const toggle = rule(".theme-toggle");
   assert.match(css, /--touch:\s*44px;/);
   for (const dimension of ["width", "height"]) {
     assert.ok(toggle.includes(dimension + ": var(--touch);"));
   }
-  assert.match(toggle, /border-radius:\s*(?:50%|var\(--radius-pill\));/);
-  assert.match(toggle, /box-shadow:\s*var\(--shadow-card\);/);
+  const circle = rule(".theme-toggle::before");
+  assert.match(circle, /width:\s*36px;/);
+  assert.match(circle, /height:\s*36px;/);
+  assert.match(circle, /border-radius:\s*50%;/);
+  assert.match(circle, /box-shadow:\s*var\(--shadow-card\);/);
+  const status = rule(".theme-status");
+  assert.match(status, /position:\s*absolute;/);
+  assert.match(status, /right:\s*calc\(100% \+ 4px\);/);
+  assert.match(status, /background:\s*var\(--color-paper\);/);
+  assert.match(status, /border:\s*var\(--border-control\);/);
+  assert.match(status, /box-shadow:\s*var\(--shadow-input\);/);
+  assert.match(rule(".theme-status:empty"), /opacity:\s*0;/);
+  assert.doesNotMatch(status + rule(".theme-status:empty"), /\b(?:transition|animation)[\w-]*\s*:/);
   assert.match(css, /--focus-width:\s*2px;/);
   assert.match(rule(":focus-visible"), /outline:\s*var\(--focus-width\) solid var\(--focus-color\)/);
   assert.match(rule(".theme-icon-sun"), /display:\s*var\(--sun-display\)/);
@@ -1299,12 +1337,13 @@ test("음각양각에서 활성 볼록 컨트롤을 누르는 동안 오목하�
   assert.ok(list, "보내기와 비활성 컨트롤을 제외한다");
   const controls = list.split(",").map((selector) => selector.trim());
   assert.deepEqual(controls, [
-    ".theme-toggle", ".tile", ".faq-item", ".campus-link", ".button-primary",
+    ".tile", ".faq-item", ".campus-link", ".button-primary",
     ".button-secondary", ".appearance-option", ".tab", ".chip", ".chat-plus",
     "[data-demo-form] button:where(:enabled)", ".calendar-nav button", ".calendar-viewswitch button",
     ".turn-action:where(:enabled)", ".version-step:where(:enabled)",
     ".release-update .release-update-later",
   ]);
+  assert.match(css, /html\[data-theme="neumorphic"\] \.theme-toggle[^{}]*:active::before\s*\{\s*box-shadow:\s*var\(--shadow-recessed\);/);
 
   assert.doesNotMatch(css, /transition(?:-property)?:[^;{}]*\b(?:box-shadow|all)\b/);
   const reduced = css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\*,\s*\*::before,\s*\*::after\s*\{([^{}]*)\}\s*\.tile:active\s*\{([^{}]*)\}/);
@@ -2098,7 +2137,7 @@ function modeModel(css = indicatorCss().css) {
   const borderStyle = /^(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/;
   const passThrough = new Set([
     "content", "position", "top", "bottom", "left", "right", "z-index", "pointer-events", "display", "isolation",
-    "min-height", "min-width", "padding", "cursor", "font", "font-weight", "color", "text-shadow",
+    "height", "min-height", "min-width", "padding", "cursor", "font", "font-size", "font-weight", "color", "text-shadow",
     "border-radius", "box-shadow", "opacity", "transition", "animation", "scroll-behavior", "box-sizing",
     "outline", "outline-offset",
   ]);
@@ -2311,7 +2350,7 @@ function modeModel(css = indicatorCss().css) {
   const watched = (prop) => hideProps.has(prop) || prop.startsWith("animation") || isShift(prop);
   // 조건(@media 등)이나 맞는지 알 수 없는 선택자라도 숨기는 값이면 실패한다. 보이는 값은 어느 경우든 해가 없다.
   const hideRules = rules.filter((rule) => rule.declarations.some(([prop]) => watched(prop)));
-  // 그룹의 ::before 말고는 사슬 요소(조상·그룹·버튼)에 가상 요소를 그리지 않는다. ::after 같은 덮개가 표식이나 글자를 가리지 못하게,
+  // 그룹의 표식과 버튼의 투명 터치 영역 외에는 사슬 요소에 가상 요소를 그리지 않는다.
   // 이런 규칙에는 상자 크기 계산과 움직임 끄기만 허용한다(지금은 *::before·*::after의 box-sizing과 움직임 줄이기뿐이다).
   const pseudoRules = rules.filter((rule) => rule.selectors.some(({ pseudo }) => pseudo !== null));
   const pseudoNames = [...new Set(pseudoRules.flatMap((rule) => rule.selectors.map(({ pseudo }) => pseudo).filter(Boolean)))];
@@ -2325,6 +2364,9 @@ function modeModel(css = indicatorCss().css) {
           for (const rule of pseudoRules) {
             if (matchRule(rule, chain, index, pseudo).match === NO_MATCH) continue;
             for (const [prop, raw] of rule.declarations) {
+              if (index === chain.length - 1 && pseudo === "after" && rule.selectorText === ".mode-button::after"
+                && ((prop === "content" && raw === '""') || (prop === "position" && raw === "absolute")
+                  || (prop === "inset" && raw === "-8px -2px"))) continue;
               const label = `${element.tag}::${pseudo} ← ${rule.selectorText} { ${prop}: ${raw} }`;
               assert.ok(pseudoSafe.has(prop), `답변 모드 사슬에 다른 가상 요소를 그리지 않는다: ${label}`);
               checkMotion(prop, raw, label);
@@ -2408,8 +2450,8 @@ function assertModeStates(css) {
     assert.equal(value(state, "before", "content"), '""');
     assert.equal(value(state, "before", "display"), undefined);
     assert.equal(value(state, "before", "position"), "absolute");
-    assert.equal(value(state, "before", "top"), "3px");
-    assert.equal(value(state, "before", "bottom"), "3px");
+    assert.equal(value(state, "before", "top"), "2px");
+    assert.equal(value(state, "before", "bottom"), "2px");
     assert.equal(value(state, "before", "left"), "var(--indicator-left, 0px)");
     assert.equal(value(state, "before", "right"), "var(--indicator-right, 0px)");
     // 표식 크기는 좌표가 정한다. 최소 폭은 전환 중 사라지지 않을 만큼(24px)만 두고 다른 크기 속성은 쓰지 않는다.
@@ -2424,9 +2466,9 @@ function assertModeStates(css) {
     assert.equal(value(state, "group", "isolation"), "isolate", "isolation이 풀리면 표식이 그룹 바탕 뒤로 숨는다");
     assert.equal(value(state, "before", "z-index"), "-1");
     assert.equal(value(state, "before", "pointer-events"), "none");
-    // 버튼은 위치를 주지 않은 채 그룹 안 기본 층에 남아 표식(-1) 위에 글자를 그린다.
+    // 버튼은 터치 영역의 위치 기준이고 표식(-1) 위에 글자를 그린다.
     for (const pressed of [true, false]) {
-      assert.equal(value({ ...state, pressed }, "button", "position"), undefined, "버튼 위치를 바꾸면 쌓임 순서가 달라진다");
+      assert.equal(value({ ...state, pressed }, "button", "position"), "relative");
       assert.equal(value({ ...state, pressed }, "button", "z-index"), undefined, "버튼 z-index가 표식 아래로 내려가면 글자가 덮인다");
     }
   }
@@ -2453,7 +2495,8 @@ function assertModeStates(css) {
   // 대상 요소의 계산된 스타일 전체를 상태별 기대값과 통째로 비교한다(움직임·사용자 지정 속성은 다른 검사가 본다).
   // 윤곽선·채움·그림자 같은 속성을 새로 얹거나 다른 상태의 값을 바꾸면 여기서 실패한다. CSS를 바꿀 때는 이 표도 함께 고친다.
   const buttonBase = {
-    "box-sizing": "border-box", font: "inherit", "min-height": "var(--touch)", "min-width": "var(--touch)", padding: "0 12px",
+    "box-sizing": "border-box", font: "inherit", position: "relative", height: "32px", "min-width": "var(--touch)",
+    padding: "0 11px", "font-size": "13px",
     "border-width": "2px", "border-style": "solid", "border-radius": "var(--radius-pill)", "font-weight": "600", cursor: "pointer",
   };
   const idle = { ...buttonBase, color: idleInk, "background-color": "transparent", "border-color": "transparent" };
@@ -2464,7 +2507,7 @@ function assertModeStates(css) {
     [JSON.stringify(neuReady)]: { ...buttonBase, color: ink, "background-color": "transparent", "border-color": "transparent" },
   };
   const markBase = {
-    "box-sizing": "border-box", content: '""', position: "absolute", top: "3px", bottom: "3px",
+    "box-sizing": "border-box", content: '""', position: "absolute", top: "2px", bottom: "2px",
     left: "var(--indicator-left, 0px)", right: "var(--indicator-right, 0px)", "min-width": "24px",
     "background-color": fill, "border-width": "2px", "border-style": "solid", "border-color": fill,
     "border-radius": "var(--radius-pill)", "z-index": "-1", "pointer-events": "none",
@@ -2476,7 +2519,7 @@ function assertModeStates(css) {
     [JSON.stringify(neuReady)]: { ...markBase, opacity: "1", "border-color": "transparent", "box-shadow": "var(--shadow-recessed)" },
   };
   const groupBase = {
-    "box-sizing": "border-box", position: "relative", isolation: "isolate", display: "inline-flex", padding: "3px",
+    "box-sizing": "border-box", position: "relative", isolation: "isolate", display: "inline-flex", padding: "2px",
     "background-color": "var(--color-paper)", "box-shadow": "var(--shadow-input)", "border-radius": "var(--radius-pill)",
   };
   for (const state of all) {
@@ -2489,6 +2532,19 @@ function assertModeStates(css) {
       : { ...groupBase, "border-width": "0", "border-style": "none", "border-color": "currentcolor" }, `그룹 전체 스타일: ${key}`);
   }
 }
+
+test("답변 모드의 투명 터치 영역은 버튼 폭 안에서 높이 44px을 확보한다", () => {
+  const { rule } = indicatorCss();
+  const button = rule(".mode-button");
+  const hitbox = rule(".mode-button::after");
+  const height = Number(button.match(/\bheight:\s*(\d+)px;/)?.[1]);
+  const border = Number(button.match(/\bborder:\s*(\d+)px solid transparent;/)?.[1]);
+  const [, vertical, horizontal] = hitbox.match(/inset:\s*-(\d+)px -(\d+)px;/) ?? [];
+  assert.match(hitbox, /content:\s*"";/);
+  assert.match(hitbox, /position:\s*absolute;/);
+  assert.ok(height - 2 * border + 2 * Number(vertical) >= 44);
+  assert.equal(Number(horizontal), border);
+});
 
 test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시를 버튼과 표식 중 한 곳만 맡는다", () => {
   assertModeStates(indicatorCss().css);
