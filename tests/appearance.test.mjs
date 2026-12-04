@@ -1269,8 +1269,7 @@ test("선택 표시: 안착과 전환 중 글자 4.5:1, 표식 경계 3:1을 라
 });
 
 // 답변 모드 규칙을 선택자 하나씩 펼쳐 상태별로 이기는 선언을 고른다. :is() 묶음과 쉼표 묶음만 펼친다.
-function modeCascade() {
-  const { css } = indicatorCss();
+function modeCascade(css = indicatorCss().css) {
   const expand = (raw) => {
     const grouped = raw.match(/^(.*?):is\((.*)\)(.*)$/);
     if (grouped) return grouped[2].split(",").map((item) => `${grouped[1]}${item.trim()}${grouped[3]}`.trim());
@@ -1291,37 +1290,79 @@ function modeCascade() {
     const types = (plain.replace(/\[[^\]]+\]/g, "").match(/(?:^|[\s>+~])[a-z][\w-]*|::[\w-]+/g) ?? []).length;
     return classes * 100 + types;
   };
-  // border 단축 속성은 빠진 값을 초깃값으로 되돌린다. var() 하나로 된 단축 값은 여기서 풀지 않는다.
-  const borderStyles = /^(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/;
-  const borderPart = (shorthand, prop) => {
-    if (/^var\(/.test(shorthand)) return undefined;
-    const parts = shorthand.split(" ");
-    const width = parts.find((part) => /^(?:\d+(?:\.\d+)?px|0|thin|medium|thick)$/.test(part));
-    const style = parts.find((part) => borderStyles.test(part));
-    const color = parts.find((part) => part !== width && part !== style);
-    return { "border-width": width ?? "medium", "border-style": style ?? "none", "border-color": color ?? "currentcolor" }[prop];
+  // 선언을 개별 속성으로 푼다. 풀 수 없는 모양(모르는 속성, 여러 값, var()가 색이 아닌 값, !important,
+  // CSS 전역 키워드)은 앞 값을 유지하거나 건너뛰지 않고 바로 실패한다. 판정이 놓치는 구멍을 막는 기본값이다.
+  const rootTokens = Object.fromEntries([...(css.match(/(?:^|\})\s*:root\s*\{([^{}]*)\}/)?.[1] ?? "")
+    .matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, key, raw]) => [key, raw.trim()]));
+  const isColor = (token, seen = new Set()) => {
+    if (/^(?:transparent|currentcolor|#[\da-f]{3}|#[\da-f]{6}|#[\da-f]{8})$/i.test(token)) return true;
+    const alias = token.match(/^var\(--([\w-]+)\)$/)?.[1];
+    if (!alias || seen.has(alias) || rootTokens[alias] === undefined) return false;
+    return isColor(rootTokens[alias], new Set([...seen, alias]));
   };
-  // 같은 규칙 안에서는 나중 선언이 이기므로 단축 속성과 개별 속성을 적힌 순서대로 훑는다.
-  // background 단축 값은 채움색 하나만 쓰므로 그대로 background-color로 읽고, 다른 값이 섞이면 원문을 돌려 비교가 실패하게 둔다.
-  const readProp = (declarations, prop) => {
+  const borderWidth = /^(?:\d+(?:\.\d+)?px|0|thin|medium|thick)$/;
+  const borderStyle = /^(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/;
+  const passThrough = new Set([
+    "content", "position", "top", "bottom", "left", "right", "z-index", "pointer-events",
+    "min-height", "min-width", "padding", "cursor", "font-weight", "color", "text-shadow",
+    "border-radius", "box-shadow", "opacity", "transition",
+  ]);
+  const longhands = (prop, raw, where) => {
+    const label = `${where} { ${prop}: ${raw} }`;
+    assert.doesNotMatch(raw, /!\s*important/i, `!important는 구체성 판정을 비켜 간다: ${label}`);
+    assert.doesNotMatch(raw, /^(?:inherit|initial|unset|revert|revert-layer)$/i, `전역 키워드는 풀지 않는다: ${label}`);
+    const single = (pattern, name) => {
+      assert.ok(pattern(raw), `${name} 값 하나만 쓴다: ${label}`);
+      return { [prop]: raw };
+    };
+    if (prop === "border") {
+      const found = {};
+      for (const token of raw.split(" ")) {
+        const kind = borderWidth.test(token) ? "border-width"
+          : borderStyle.test(token) ? "border-style"
+          : isColor(token) ? "border-color" : null;
+        assert.ok(kind && !(kind in found), `border 단축 값을 풀 수 없다: ${label}`);
+        found[kind] = token;
+      }
+      // 단축 속성에서 빠진 값은 초깃값으로 돌아간다. border: <색>만 쓰면 모양이 none이 된다.
+      return { "border-width": "medium", "border-style": "none", "border-color": "currentcolor", ...found };
+    }
+    if (prop === "border-width") return single((v) => borderWidth.test(v), "경계 폭");
+    if (prop === "border-style") return single((v) => borderStyle.test(v), "경계 모양");
+    if (prop === "border-color") return single((v) => isColor(v), "경계색");
+    if (prop === "background" || prop === "background-color") {
+      assert.ok(isColor(raw), `채움은 색 하나만 쓴다: ${label}`);
+      return { "background-color": raw };
+    }
+    assert.ok(passThrough.has(prop), `판정이 읽지 않는 속성: ${label}`);
+    return { [prop]: raw };
+  };
+  // 같은 규칙 안에서는 나중 선언이 이기므로 적힌 순서대로 개별 속성에 덮어쓴다.
+  // 답변 모드 버튼·표식 규칙은 엄격하게 풀고, 그룹 바탕처럼 이름 그대로 읽는 규칙은 같은 이름의 선언만 본다.
+  const guarded = (selector) => /\.mode-button|\.mode-group[^\s]*::before/.test(selector);
+  const readProp = (rule, prop) => {
     let found;
-    for (const [name, raw] of declarations) {
-      if (name === prop) found = raw;
-      else if (name === "border" && prop.startsWith("border-")) found = borderPart(raw, prop) ?? found;
-      else if (name === "background" && prop === "background-color") found = raw;
+    for (const [name, raw] of rule.declarations) {
+      if (guarded(rule.selector)) {
+        const parts = longhands(name, raw, rule.selector);
+        if (prop in parts) found = parts[prop];
+      } else if (name === prop || (name === "background" && prop === "background-color")) {
+        found = raw;
+      }
     }
     return found;
   };
   const value = (selectors, prop) => rules
-    .filter((rule) => selectors.includes(rule.selector) && readProp(rule.declarations, prop) !== undefined)
+    .filter((rule) => selectors.includes(rule.selector) && readProp(rule, prop) !== undefined)
     .sort((a, b) => specificity(a.selector) - specificity(b.selector) || a.order - b.order)
-    .map((rule) => readProp(rule.declarations, prop))
+    .map((rule) => readProp(rule, prop))
     .at(-1);
-  return { rules, value };
+  return { rules, value, longhands, guarded };
 }
 
-test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시를 버튼과 표식 중 한 곳만 맡는다", () => {
-  const { rules, value } = modeCascade();
+// 네 상태 판정. 실제 CSS에도, 메모리에서 일부러 망가뜨린 CSS에도 같은 판정을 돌린다.
+function assertModeStates(css) {
+  const { rules, value, longhands, guarded } = modeCascade(css);
   const N = 'html[data-theme="neumorphic"] ';
   const pressed = '.mode-button[aria-pressed="true"]';
   const buttons = {
@@ -1341,19 +1382,12 @@ test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시�
   const known = new Set([...Object.values(buttons), ...Object.values(marks)].flat().concat(
     '.mode-group[data-indicator="ready"][data-indicator-dir="forward"]::before',
     '.mode-group[data-indicator="ready"][data-indicator-dir="back"]::before'));
-  // 아래 판정은 border·background 단축 속성과 그 개별 속성만 풀어 읽는다. 논리 경계(border-block-*, border-inline-*),
-  // 한 면 경계(border-left 등), background-image, outline, visibility처럼 같은 모양을 다른 이름으로 바꾸는 속성은
-  // 판정을 비켜 가므로, 답변 모드 버튼·표식 규칙에는 아래 목록의 속성만 허용한다. 새 속성이 필요하면 판정도 함께 늘린다.
-  const allowed = new Set([
-    "content", "position", "top", "bottom", "left", "right", "z-index", "pointer-events",
-    "min-height", "min-width", "padding", "cursor", "font-weight", "color", "text-shadow",
-    "background", "background-color", "border", "border-width", "border-style", "border-color", "border-radius",
-    "box-shadow", "opacity", "transition",
-  ]);
+  // 판정이 묻지 않는 속성에 숨은 변경도 놓치지 않도록, 답변 모드 버튼·표식 규칙의 선언은 모두 엄격하게 풀어 본다.
+  // 논리 경계(border-block-*), 한 면 경계, background-image, outline, visibility 같은 이름은 여기서 실패한다.
   for (const { selector, declarations } of rules) {
-    if (!/\.mode-button|\.mode-group[^\s]*::before/.test(selector)) continue;
+    if (!guarded(selector)) continue;
     assert.ok(known.has(selector), `상태 표에 없는 규칙: ${selector}`);
-    for (const [prop] of declarations) assert.ok(allowed.has(prop), `판정이 읽지 않는 속성: ${selector} { ${prop} }`);
+    for (const [prop, raw] of declarations) longhands(prop, raw, selector);
   }
   const dirOnly = rules.filter(({ selector }) => /data-indicator-dir/.test(selector) && /mode-group/.test(selector));
   for (const { declarations } of dirOnly) assert.deepEqual(declarations.map(([prop]) => prop), ["transition"], "방향 규칙은 전환만 바꾼다");
@@ -1391,10 +1425,45 @@ test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시�
   for (const list of Object.values(buttons)) assert.equal(value(list, "color"), "var(--color-school-blue)");
   assert.equal(value([".mode-button"], "color"), "var(--color-text-muted)");
   // 좌표 기준이 되는 그룹 경계는 평면 1px, 음각양각 0px이다.
-  const { css } = indicatorCss();
   assert.equal(value([".mode-group"], "border"), "var(--border-control)");
   assert.match(css.match(/(?:^|\})\s*:root\s*\{([^{}]*)\}/)?.[1] ?? "", /--border-control:\s*1px solid var\(--color-control-border\);/);
   assert.match(css.match(/html\[data-theme="neumorphic"\]\s*\{([^{}]*)\}/)?.[1] ?? "", /--border-control:\s*0;/);
+}
+
+test("선택 표시: 평면·음각양각의 instant·ready에서 선택 표시를 버튼과 표식 중 한 곳만 맡는다", () => {
+  assertModeStates(indicatorCss().css);
+});
+
+test("선택 표시: 표식 경계·버튼 채움을 다른 표기로 망가뜨리면 네 상태 판정이 실패한다", () => {
+  const { css } = indicatorCss();
+  // 규칙 본문 끝(닫는 괄호 앞)에 선언을 덧붙인다. after가 있으면 그 선언 바로 뒤에 넣는다.
+  const inject = (selector, text, after) => {
+    const at = css.indexOf(`\n${selector} {`);
+    assert.ok(at >= 0, selector);
+    const end = css.indexOf("}", at);
+    const body = css.slice(at, end);
+    const cut = after ? at + body.indexOf(after) + after.length : end;
+    assert.ok(!after || body.includes(after), `${selector} 안의 ${after}`);
+    return css.slice(0, cut) + text + css.slice(cut);
+  };
+  const mark = ".mode-group[data-indicator]::before";
+  const readyPressed = '.mode-group[data-indicator="ready"] .mode-button[aria-pressed="true"]';
+  const broken = {
+    "경계 모양 none": inject(mark, "  border-style: none;\n"),
+    "세미콜론 없는 마지막 선언": inject(mark, "  border-style: none\n"),
+    "background 뒤 background-color": inject(readyPressed, "\n  background-color: var(--color-surface);", "background: transparent;"),
+    "논리 경계 모양": inject(mark, "  border-block-style: none;\n  border-inline-style: none;\n"),
+    "색만 쓴 border 단축 속성": inject(mark, "  border: var(--color-school-blue);\n"),
+    "var()로 감싼 비색상 border": inject(mark, "  border: var(--shadow-recessed);\n"),
+    "!important로 낮은 규칙이 이김": inject(".mode-button", "  border-color: transparent !important;\n"),
+    "전역 키워드": inject(mark, "  border: unset;\n"),
+    "한 면 경계": inject(mark, "  border-left: 0;\n"),
+  };
+  assertModeStates(css);
+  for (const [label, mutated] of Object.entries(broken)) {
+    assert.notEqual(mutated, css, label);
+    assert.throws(() => assertModeStates(mutated), assert.AssertionError, `${label}에서 실패해야 한다`);
+  }
 });
 
 test("선택 표시: 설계 문서의 상태 표와 색 표는 CSS와 같고 지운 모드별 색 설명이 없다", () => {
