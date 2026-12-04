@@ -70,7 +70,10 @@ jobs:
         run: node tools/android-version.mjs android/app/build.gradle "$BUILD_REF" "$RUN_NUMBER"
       - name: Build debug APK
         if: startsWith(github.ref, 'refs/tags/v') == false
-        run: bash android/gradlew --project-dir android assembleDebug --no-daemon
+        run: |
+          echo "cached dependency files before build: $(find ~/.gradle/caches/modules-2/files-2.1 -type f 2>/dev/null | wc -l)"
+          bash android/gradlew --project-dir android assembleDebug --no-daemon --offline
+          echo "cached dependency files after build: $(find ~/.gradle/caches/modules-2/files-2.1 -type f 2>/dev/null | wc -l)"
       - name: Check debug APK version
         if: startsWith(github.ref, 'refs/tags/v') == false
         env:
