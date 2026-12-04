@@ -13,6 +13,25 @@ const lightBg = "#E7ECF4";
 const darkBg = "#1B2432";
 const media = (scheme) => `(prefers-color-scheme: ${scheme})`;
 
+test("일정 필터는 라벨과 선택 상자를 띄우고 버튼 색을 즉시 바꾼다", () => {
+  const css = read("assets/app.css");
+  const label = css.match(/\.calendar-controls > label\s*\{([^}]+)\}/)?.[1];
+  assert.ok(label);
+  assert.match(label, /display:\s*inline-flex;/);
+  assert.match(label, /align-items:\s*center;/);
+  assert.match(label, /gap:\s*6px;/);
+
+  const selects = css.match(/\.calendar-controls select\s*\{([^}]+)\}/)?.[1];
+  const buttons = css.match(/\.calendar-viewswitch button,\s*\.calendar-nav button\s*\{([^}]+)\}/)?.[1];
+  assert.match(css, /--touch:\s*44px;/);
+  for (const rule of [selects, buttons]) {
+    assert.ok(rule);
+    assert.match(rule, /min-width:\s*var\(--touch\);/);
+    assert.match(rule, /min-height:\s*var\(--touch\);/);
+  }
+  assert.doesNotMatch(buttons, /\btransition(?:-[\w-]+)?\s*:/);
+});
+
 function element(attrs = {}) {
   const values = new Map(Object.entries(attrs));
   return {
