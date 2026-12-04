@@ -80,10 +80,11 @@ class FakeElement {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(fn);
   }
-  dispatch(type) {
+  dispatch(type, details = {}) {
     const event = {
       type,
       target: this,
+      ...details,
       defaultPrevented: false,
       preventDefault() {
         this.defaultPrevented = true;
@@ -1083,7 +1084,12 @@ test("질문 수정은 같은 차례를 2/2로 만들고, 이전 버전 1/2는 �
   assert.equal(c.form.hidden, false);
   assert.equal(c.input.value, "가상 첫 질문");
   assert.equal(doc.activeElement, c.input);
+  c.input.value = " \t\n ";
+  c.form.dispatch("submit");
+  assert.equal(c.input.getAttribute("aria-invalid"), "true");
   c.input.value = "  가상 고친 질문 ";
+  c.input.dispatch("input");
+  assert.equal(c.input.hasAttribute("aria-invalid"), false);
   assert.ok(c.form.dispatch("submit").defaultPrevented);
   await tick();
 
@@ -1128,22 +1134,70 @@ test("질문 수정은 같은 차례를 2/2로 만들고, 이전 버전 1/2는 �
   assert.equal(history.stored.turns[0].selectedVersion, 1);
 });
 
-test("빈 질문으로 고치면 보내지 않고, 취소·Esc는 원래 질문으로 닫는다", async () => {
+test("편집 오류는 차례마다 따로 표시하고 유효한 입력·취소·Esc에서 지운다", async () => {
   const { send, calls } = fakeSend();
-  const { chat, q, part, doc } = mount({ send });
+  const history = fakeHistory();
+  const { chat, q, part, doc } = mount({ send, history });
   await chat.ask({ question: "가상 질문" });
-  const c = controls(q.userItems()[0], part);
+  await chat.ask({ question: "가상 두 번째 질문" });
+  const [c, other] = q.userItems().map((item) => controls(item, part));
+  const [error, otherError] = [c, other].map(({ form, input }) => {
+    const message = form.children[1];
+    assert.equal(message.tagName, "P");
+    assert.equal(message.className, "field-error");
+    assert.match(message.getAttribute("id"), /^chat-edit-error-\d+$/);
+    assert.equal(input.getAttribute("aria-describedby"), message.getAttribute("id"));
+    assert.equal(input.getAttribute("aria-label"), TEXT.editLabel);
+    return message;
+  });
+  assert.notEqual(error.getAttribute("id"), otherError.getAttribute("id"));
+  const assertCleared = () => {
+    assert.equal(error.hidden, true);
+    assert.equal(error.textContent, "");
+    assert.equal(c.input.hasAttribute("aria-invalid"), false);
+  };
+  const submitBlank = () => {
+    c.input.value = " \t\n ";
+    c.submit.focus();
+    assert.equal(c.form.dispatch("submit").defaultPrevented, true);
+    assert.equal(calls.length, 2);
+    assert.equal(c.nav.hidden, true);
+    assert.equal(history.stored.turns[0].versions.length, 1);
+    assert.equal(error.hidden, false);
+    assert.equal(error.textContent, TEXT.inputEmpty);
+    assert.equal(c.input.getAttribute("aria-invalid"), "true");
+    assert.equal(doc.activeElement, c.input);
+  };
+
   c.edit.dispatch("click");
-  c.input.value = "   ";
-  c.form.dispatch("submit");
-  assert.equal(calls.length, 1);
+  submitBlank();
+  other.edit.dispatch("click");
+  assert.equal(otherError.hidden, true);
+  assert.equal(other.input.hasAttribute("aria-invalid"), false);
+  assert.equal(error.hidden, false);
+  c.input.value += "\t";
+  c.input.dispatch("input");
+  assert.equal(error.hidden, false);
   assert.equal(c.input.getAttribute("aria-invalid"), "true");
+  c.input.value = "가상 수정 질문";
+  c.input.dispatch("input");
+  assertCleared();
+
+  submitBlank();
   c.cancel.dispatch("click");
   assert.equal(c.form.hidden, true);
   assert.equal(doc.activeElement, c.edit);
+  assertCleared();
   c.edit.dispatch("click");
-  for (const fn of c.input.listeners.get("keydown")) fn({ key: "Escape" });
+  assertCleared();
+  submitBlank();
+  c.input.dispatch("keydown", { key: "Escape" });
   assert.equal(c.form.hidden, true);
+  assert.equal(doc.activeElement, c.edit);
+  assertCleared();
+  c.edit.dispatch("click");
+  assertCleared();
+  assert.equal(c.input.value, "가상 질문");
   assert.equal(q.users()[0].textContent, "가상 질문");
 });
 
@@ -1243,6 +1297,10 @@ test("답을 받는 동안(스트리밍·대체 응답) 수정·다시 답하기
   assert.equal(c.label.textContent, "2/2");
   c.edit.dispatch("click"); // 받기 전에 고치기를 열어 둔다
   assert.equal(c.form.hidden, false);
+  c.input.value = " \t";
+  c.form.dispatch("submit");
+  const error = c.form.children[1];
+  assert.equal(error.hidden, false);
 
   const done = chat.ask({ question: "가상 새 질문" });
   assert.equal(root.getAttribute("aria-busy"), "true");
@@ -1273,6 +1331,13 @@ test("답을 받는 동안(스트리밍·대체 응답) 수정·다시 답하기
     assert.equal(button.hasAttribute("aria-disabled"), false);
   }
   assert.equal(c.next.disabled, true, "마지막 버전에서는 다음이 막혀 있다");
+
+  regen.dispatch("click");
+  assert.equal(c.form.hidden, true);
+  assert.equal(error.hidden, true);
+  assert.equal(error.textContent, "");
+  assert.equal(c.input.hasAttribute("aria-invalid"), false);
+  await tick();
 });
 
 test("수정·다시 답하기가 실패하거나 취소되면 직전 완료 버전과 차례 순서가 그대로다", async () => {

@@ -218,6 +218,7 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
   // 차례: { versions: 완료된 { question, mode, lang, state }[] (오래된 순), selected, pending, view }
   // pending은 받는 중이거나, 완료 버전이 없는 차례에서 실패한 시도다. 화면은 pending이 있으면 그것을 그린다.
   let turns = [];
+  let editErrorNumber = 0;
   let active = null; // { controller, turn }
   const seen = new WeakSet();
 
@@ -389,23 +390,23 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
     if (active) return;
     const question = normalizeQuestion(input.value);
     if (!question) {
-      showInputError(true);
+      showInputError(input, inputError, true);
       input.focus();
       return;
     }
-    showInputError(false);
+    showInputError(input, inputError, false);
     input.value = "";
     run(question, syncMode());
   });
   input.addEventListener("input", () => {
-    if (!inputError.hidden && normalizeQuestion(input.value)) showInputError(false);
+    if (!inputError.hidden && normalizeQuestion(input.value)) showInputError(input, inputError, false);
   });
 
-  function showInputError(on) {
-    inputError.hidden = !on;
-    inputError.textContent = on ? TEXT.inputEmpty : "";
-    if (on) input.setAttribute("aria-invalid", "true");
-    else input.removeAttribute("aria-invalid");
+  function showInputError(field, error, on) {
+    error.hidden = !on;
+    error.textContent = on ? TEXT.inputEmpty : "";
+    if (on) field.setAttribute("aria-invalid", "true");
+    else field.removeAttribute("aria-invalid");
   }
 
   function setMode(value, persist) {
@@ -471,16 +472,19 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
 
     // 질문 고치기. 열면 말풍선 대신 입력칸을 보여 준다.
     const editForm = el(doc, "form", { className: "chat-edit", attrs: { novalidate: "", "data-edit-form": "" } });
-    // 차례마다 id를 만들지 않도록 이름은 aria-label로 붙인다.
+    // 입력칸 이름은 aria-label로 붙이고 차례마다 고유한 오류 문구를 연결한다.
+    const editErrorId = `chat-edit-error-${++editErrorNumber}`;
     const editInput = el(doc, "textarea", {
       className: "ask-input chat-edit-input",
-      attrs: { name: "message", rows: "2", "aria-label": TEXT.editLabel, "data-edit-input": "" },
+      attrs: { name: "message", rows: "2", "aria-label": TEXT.editLabel, "aria-describedby": editErrorId, "data-edit-input": "" },
     });
+    const editError = el(doc, "p", { className: "field-error", attrs: { id: editErrorId } });
+    editError.hidden = true;
     const editRow = el(doc, "div", { className: "chat-edit-row" });
     const editCancel = el(doc, "button", { className: "button-secondary", text: TEXT.editCancel, attrs: { type: "button", "data-edit-cancel": "" } });
     const editSubmit = el(doc, "button", { className: "button-primary", text: TEXT.editSubmit, attrs: { type: "submit", "data-edit-submit": "" } });
     editRow.append(editCancel, editSubmit);
-    editForm.append(editInput, editRow);
+    editForm.append(editInput, editError, editRow);
     editForm.hidden = true;
 
     // 수정 버튼과 "‹ n/m ›" 버전 넘기기
@@ -521,7 +525,7 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
     aioItem.append(card, citeSection);
 
     return {
-      userItem, bubble, editForm, editInput, editCancel, editSubmit, actions, edit, nav, prev, versionLabel, next,
+      userItem, bubble, editForm, editInput, editError, editCancel, editSubmit, actions, edit, nav, prev, versionLabel, next,
       aioItem, card, thinking, thinkingTitleLabel, thinkingBody, thinkingNote, answer, notice, turnStatus, retry, regenerate,
       citeSection, citeList,
     };
@@ -567,7 +571,7 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
     if (active || turn.pending) return;
     const { view } = turn;
     view.editInput.value = shown(turn).question;
-    view.editInput.removeAttribute("aria-invalid");
+    showInputError(view.editInput, view.editError, false);
     view.editForm.hidden = false;
     view.bubble.hidden = true;
     view.actions.hidden = true;
@@ -577,6 +581,7 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
   function closeEditor(turn, refocus) {
     const { view } = turn;
     if (view.editForm.hidden) return;
+    showInputError(view.editInput, view.editError, false);
     view.editForm.hidden = true;
     view.bubble.hidden = false;
     view.actions.hidden = false;
@@ -634,6 +639,11 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
     });
     view.edit.addEventListener("click", () => openEditor(turn));
     view.editCancel.addEventListener("click", () => closeEditor(turn, true));
+    view.editInput.addEventListener("input", () => {
+      if (!view.editError.hidden && normalizeQuestion(view.editInput.value)) {
+        showInputError(view.editInput, view.editError, false);
+      }
+    });
     view.editInput.addEventListener("keydown", (event) => {
       if (event?.key === "Escape") closeEditor(turn, true);
     });
@@ -642,7 +652,7 @@ export function mountChat({ root, doc, storage, send, history, handwriting, quic
       if (active || turn.pending) return;
       const question = normalizeQuestion(view.editInput.value);
       if (!question) {
-        view.editInput.setAttribute("aria-invalid", "true");
+        showInputError(view.editInput, view.editError, true);
         view.editInput.focus();
         return;
       }
