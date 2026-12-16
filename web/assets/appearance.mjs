@@ -4,6 +4,8 @@ const settings = {
 };
 
 const themeColors = { light: "#EEF1F6", dark: "#20232E" };
+// 상태 막대 글자색. DARK는 어두운 바탕용 흰 글자, LIGHT는 밝은 바탕용 검은 글자, DEFAULT는 시스템 설정을 따른다.
+const barStyles = { system: "DEFAULT", light: "LIGHT", dark: "DARK" };
 
 function restore(storage, { key, values }) {
   try {
@@ -15,7 +17,9 @@ function restore(storage, { key, values }) {
   return values[0];
 }
 
-export function mountAppearance({ doc, storage, setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout }) {
+// systemBars는 아이폰 앱에서만 넘기는 Capacitor SystemBars 플러그인이다. 아이폰 웹뷰는 theme-color meta를 쓰지 않아,
+// 시스템과 다른 색 모드를 고르면 시각·배터리 글자가 바탕에 묻힌다.
+export function mountAppearance({ doc, storage, systemBars = null, setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout }) {
   const selected = {
     color: restore(storage, settings.color),
     effect: restore(storage, settings.effect),
@@ -38,6 +42,14 @@ export function mountAppearance({ doc, storage, setTimeout = globalThis.setTimeo
       ? "라이트 모드로 바꾸기" : "다크 모드로 바꾸기");
   }
 
+  async function renderSystemBars() {
+    try {
+      await systemBars?.setStyle({ style: barStyles[selected.color] });
+    } catch {
+      // 상태 막대를 바꾸지 못해도 화면 색은 그대로 쓴다.
+    }
+  }
+
   function render() {
     root.setAttribute("data-color-mode", selected.color);
     if (selected.effect === "neumorphic") root.setAttribute("data-theme", "neumorphic");
@@ -54,6 +66,7 @@ export function mountAppearance({ doc, storage, setTimeout = globalThis.setTimeo
       input.setAttribute("aria-checked", String(input.checked));
     }
     renderToggle();
+    renderSystemBars();
   }
 
   function select(kind, value) {

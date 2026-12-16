@@ -19,7 +19,7 @@
 
 ## 새 버전 확인 (안드로이드 앱만)
 
-- 안드로이드 앱은 열 때 한 번 GitHub 공개 API `https://api.github.com/repos/kumoh-aio/aio-app/releases/latest`를 GET으로 부른다. 브라우저와 설치형 웹앱(PWA)은 부르지 않는다.
+- 안드로이드 앱은 열 때 한 번 GitHub 공개 API `https://api.github.com/repos/kumoh-aio/aio-app/releases/latest`를 GET으로 부른다. 브라우저, 설치형 웹앱(PWA), 아이폰 앱은 부르지 않는다.
 - 요청에는 인증 정보·쿠키·리퍼러·사용자 지정 헤더·본문을 넣지 않는다. 앱 데이터, 대화 기록, 설치한 버전 번호도 보내지 않는다. 비교는 기기 안에서 한다.
 - 응답은 저장하거나 캐시하지 않는다.
 - GitHub는 다른 웹 요청처럼 요청한 IP 주소와 기본 요청 정보(웹뷰의 User-Agent 등)를 볼 수 있다. 처리 기준은 GitHub 개인정보 처리방침을 따른다.

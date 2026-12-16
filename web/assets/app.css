@@ -219,7 +219,8 @@ a {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: calc(env(safe-area-inset-top, 0px) + 12px) var(--gap) 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) max(var(--gap), env(safe-area-inset-right, 0px)) 12px
+    max(var(--gap), env(safe-area-inset-left, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -677,10 +678,31 @@ a {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   min-height: var(--tab-height);
   gap: 4px;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px))
+    max(8px, env(safe-area-inset-left, 0px));
   background: var(--color-surface);
   border: var(--border-card);
   border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
+/* 아이폰 앱에서 키보드가 떠 있는 동안(ios-keyboard.mjs). 선택 표시가 탭 위치를 재므로 display는 바꾸지 않는다. */
+html[data-keyboard="open"] {
+  scroll-padding: calc(env(safe-area-inset-top, 0px) + var(--touch) + 24px + 8px) 0 8px;
+}
+
+html[data-keyboard="open"] .tab-bar {
+  visibility: hidden;
+}
+
+/* 가로 화면은 키보드 위에 남는 높이가 머리말과 입력창을 함께 담지 못한다. */
+@media (max-height: 260px) {
+  html[data-keyboard="open"] {
+    scroll-padding: 8px 0;
+  }
+
+  html[data-keyboard="open"] .app-header {
+    position: static;
+  }
 }
 
 /* 포커스 외곽선은 탭 경계에서 4~6px 안쪽에 그린다. 평면 알약·선택 테두리(바깥 0~2px)와 2px 떨어져 겹치지 않는다. */

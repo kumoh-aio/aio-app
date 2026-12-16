@@ -6,6 +6,7 @@ import { inflateSync } from "node:zlib";
 import { ICON_SIZES, iconPng } from "../tools/make-icons.mjs";
 import { createSelectionIndicator } from "../web/assets/selection-indicator.mjs";
 import { createRouter } from "../web/assets/router.mjs";
+import { mountIosKeyboard } from "../web/assets/ios-keyboard.mjs";
 const webRoot = new URL("../web/", import.meta.url);
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url));
 const generatedIcons = new Map([
@@ -30,7 +31,7 @@ const taskAFiles = ["assets/chat-client.mjs", "assets/chat-history.mjs", "assets
 const taskBFiles = ["assets/graduation-view.mjs", "assets/calendar-view.mjs"];
 
 // 셸 캐시 판을 올릴 때는 이 숫자만 바꾼다. 기대 목록은 모두 여기서 만든다.
-const SHELL_VERSION = 36;
+const SHELL_VERSION = 37;
 const shellCache = (version) => `aio-shell-v${version}`;
 const CURRENT_SHELL = shellCache(SHELL_VERSION);
 const OLD_SHELLS = Array.from({ length: SHELL_VERSION }, (_, version) => shellCache(version));
@@ -381,7 +382,8 @@ test("online HTTP errors do not fall back to a stale shell file", async () => {
 // 전송 아이콘 모듈은 부팅을 막지 않는 동적 import다. 가짜 로더(Promise)로 바꿔 끼워 대기·성공·실패를 정한다.
 const SEND_ICON_IMPORT = 'import("./send-icon.mjs")';
 const RELEASE_UPDATE_IMPORT = 'import("./release-update.mjs")';
-function bootApp(startRoute, storage = null, { tabBar = null, tabs = [], loadSendIcon = null, loadReleaseUpdate = async () => null } = {}) {
+const IOS_KEYBOARD_IMPORT = 'import("./ios-keyboard.mjs")';
+function bootApp(startRoute, storage = null, { tabBar = null, tabs = [], loadSendIcon = null, loadReleaseUpdate = async () => null, loadIosKeyboard = async () => null, capacitor, installGuide = null } = {}) {
   const calls = { refresh: 0, calendarRefresh: 0, moves: [], students: 0, login: [], diagnosis: [], handwritingClose: 0, quickActionsClose: 0 };
   const roots = new Map();
   const doc = {
@@ -394,7 +396,7 @@ function bootApp(startRoute, storage = null, { tabBar = null, tabs = [], loadSen
       return roots.get(id);
     },
     querySelectorAll: (selector) => selector === "[data-tab]" ? tabs : [],
-    querySelector: (selector) => selector === ".tab-bar" ? tabBar : null,
+    querySelector: (selector) => ({ ".tab-bar": tabBar, "[data-install-guide]": installGuide })[selector] ?? null,
   };
   const options = {};
   const diagnosis = { show() {}, clear() {} };
@@ -403,11 +405,15 @@ function bootApp(startRoute, storage = null, { tabBar = null, tabs = [], loadSen
   assert.equal(source.split(SEND_ICON_IMPORT).length, 2, "send-icon.mjs dynamic import appears once");
   assert.equal(source.split(RELEASE_UPDATE_IMPORT).length, 2, "release-update.mjs dynamic import appears once");
   assert.doesNotMatch(source, /^import\s+[^;]*["']\.\/release-update\.mjs["']/m);
+  assert.equal(source.split(IOS_KEYBOARD_IMPORT).length, 2, "ios-keyboard.mjs dynamic import appears once");
   const bootSource = source.replace(/^import .*;\r?\n/gm, "")
     .replace(SEND_ICON_IMPORT, "loadSendIconModule()")
-    .replace(RELEASE_UPDATE_IMPORT, "loadReleaseUpdate()");
+    .replace(RELEASE_UPDATE_IMPORT, "loadReleaseUpdate()")
+    .replace(IOS_KEYBOARD_IMPORT, "loadIosKeyboard()");
   vm.runInNewContext(bootSource, {
     loadReleaseUpdate,
+    loadIosKeyboard,
+    Capacitor: capacitor,
     loadSendIconModule: loadSendIcon ?? (async () => ({
       mountSendIcon(button, opts) {
         calls.sendIcon = { button, opts };
@@ -590,6 +596,149 @@ test("app restores appearance before the initial route even when storage access 
 
   const unavailable = bootApp("more");
   assert.equal(unavailable.options.appearance.storage, null);
+});
+
+test("only the iPhone app hides browser install steps and controls the status bar", () => {
+  const html = read("web/index.html").toString();
+  const guides = [...stripInert(html).matchAll(/<section\b[^>]*\bdata-install-guide\b[^>]*>/g)];
+  assert.equal(guides.length, 1);
+  const guide = tagBlock(stripInert(html), guides[0].index, "section");
+  assert.equal(openTags(guide, ["install-card"]).length, 2, "both install cards are inside the guide");
+  assert.doesNotMatch(guide, /appearance-card/, "screen settings stay outside the guide");
+
+  const SystemBars = { setStyle: async () => {} };
+  for (const [platform, hidden, systemBars] of [
+    ["ios", true, SystemBars], ["android", false, null], ["web", false, null], [null, false, null],
+  ]) {
+    const attributes = new Map();
+    const { options } = bootApp("more", null, {
+      capacitor: platform ? { getPlatform: () => platform, Plugins: { SystemBars } } : undefined,
+      installGuide: { setAttribute: (name, value) => attributes.set(name, value) },
+    });
+    assert.equal(attributes.has("hidden"), hidden, `${platform} install guide`);
+    assert.equal(options.appearance.systemBars, systemBars, `${platform} status bar`);
+  }
+  const old = bootApp("home", null, { capacitor: { getPlatform: () => "ios" } });
+  assert.equal(old.options.appearance.systemBars, null, "a missing plugin does not stop the app");
+});
+
+test("only the iPhone app loads the keyboard module, and a failed load does not stop the app", async () => {
+  const Keyboard = {};
+  for (const [platform, expected] of [["ios", 1], ["android", 0], ["web", 0], [null, 0]]) {
+    const mounted = [];
+    const { doc } = bootApp("home", null, {
+      capacitor: platform ? { getPlatform: () => platform, Plugins: { Keyboard } } : undefined,
+      loadIosKeyboard: async () => ({ mountIosKeyboard: (options) => mounted.push(options) }),
+    });
+    await new Promise(setImmediate);
+    assert.equal(mounted.length, expected, `${platform}`);
+    if (expected) assert.ok(mounted[0].doc === doc && mounted[0].keyboard === Keyboard && mounted[0].win);
+  }
+  const capacitor = { getPlatform: () => "ios" };
+  const { options } = bootApp("home", null, { capacitor, loadIosKeyboard: async () => { throw new Error("가상 로드 오류"); } });
+  await new Promise(setImmediate);
+  assert.ok(options.onRoute);
+});
+
+// 아이폰 키보드: 플러그인 이벤트, 창 크기 변화, 타이머, 화면 요소를 흉내 낸다.
+function iosKeyboard({ field = null, keyboard = {} } = {}) {
+  const attributes = new Map();
+  const listeners = new Map();
+  const timers = new Map();
+  const bars = [];
+  let resize;
+  let lastTimer = 0;
+  const doc = {
+    activeElement: field,
+    documentElement: {
+      setAttribute: (name, value) => attributes.set(name, value),
+      removeAttribute: (name) => attributes.delete(name),
+      hasAttribute: (name) => attributes.has(name),
+    },
+  };
+  const win = {
+    addEventListener: (name, listener) => { assert.equal(name, "resize"); resize = listener; },
+    setTimeout: (run) => { timers.set(++lastTimer, run); return lastTimer; },
+    clearTimeout: (id) => timers.delete(id),
+  };
+  mountIosKeyboard({ doc, win, keyboard: {
+    addListener: async (name, listener) => { listeners.set(name, listener); },
+    setAccessoryBarVisible: async (options) => { bars.push(options); },
+    ...keyboard,
+  } });
+  return {
+    attributes, bars, doc, timers,
+    emit: (name) => listeners.get(name)({ keyboardHeight: 300 }),
+    resize: () => resize(),
+    settle() {
+      const pending = [...timers.values()];
+      timers.clear();
+      for (const run of pending) run();
+    },
+  };
+}
+
+test("the iPhone keyboard marks the page while open and keeps the form and field in view", () => {
+  const scrolled = [];
+  const element = (name, extra) => ({ scrollIntoView: (options) => scrolled.push([name, options]), ...extra });
+  const form = element("form");
+  const field = element("field", {
+    matches: (selector) => selector.split(", ").includes("textarea"), closest: (selector) => selector === "form" ? form : null,
+  });
+  const shown = [["form", { block: "nearest" }], ["field", { block: "nearest" }]];
+  const page = iosKeyboard({ field });
+  assert.deepEqual(page.bars, [{ isVisible: true }], "the bar with the done button stays");
+
+  page.resize();
+  page.settle();
+  assert.deepEqual(scrolled, [], "rotating without a keyboard does not move the page");
+
+  page.emit("keyboardWillShow");
+  assert.equal(page.attributes.get("data-keyboard"), "open");
+  page.resize();
+  page.emit("keyboardDidShow");
+  assert.equal(page.timers.size, 1, "the last size change wins");
+  assert.deepEqual(scrolled, [], "the page is measured after it settles");
+  page.settle();
+  assert.deepEqual(scrolled, shown);
+
+  scrolled.length = 0;
+  page.resize();
+  page.settle();
+  assert.deepEqual(scrolled, shown, "rotating with the keyboard open shows the field again");
+
+  scrolled.length = 0;
+  page.resize();
+  page.emit("keyboardWillHide");
+  page.settle();
+  assert.equal(page.attributes.has("data-keyboard"), false);
+  assert.deepEqual(scrolled, [], "closing the keyboard does not move the page");
+
+  page.emit("keyboardWillShow");
+  for (const other of [element("button", { matches: () => false }), null]) {
+    page.doc.activeElement = other;
+    page.emit("keyboardDidShow");
+    page.settle();
+  }
+  assert.deepEqual(scrolled, [], "other focus targets do not move the page");
+});
+
+test("a missing or failing keyboard plugin leaves typing alone", async () => {
+  for (const keyboard of [undefined, null, {}]) assert.doesNotThrow(() => mountIosKeyboard({ doc: {}, win: {}, keyboard }));
+  assert.doesNotThrow(() => iosKeyboard({ keyboard: {
+    addListener() { throw new Error("가상 플러그인 오류"); },
+    setAccessoryBarVisible: async () => { throw new Error("가상 플러그인 오류"); },
+  } }));
+  await new Promise(setImmediate);
+});
+
+test("the tab bar keeps its layout while the iPhone keyboard hides it", () => {
+  const css = read("web/assets/app.css").toString().replace(/\r\n/g, "\n");
+  const rule = css.match(/html\[data-keyboard="open"\] \.tab-bar \{([^}]*)\}/)?.[1];
+  assert.match(rule ?? "", /visibility: hidden;/);
+  assert.doesNotMatch(rule, /display/, "the selection indicator measures tab positions");
+  // 표시는 아이폰 앱에서만 불러오는 모듈이 붙인다. 서비스 워커는 아이폰 앱에 없으므로 셸 목록에 넣지 않는다.
+  assert.doesNotMatch(read("web/sw.js").toString(), /ios-keyboard/);
 });
 
 test("leaving the AIO tab closes the handwriting pad", () => {

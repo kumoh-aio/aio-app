@@ -29,20 +29,23 @@ function chunk(type, data) {
 export const ICON_SIZES = [192, 512];
 
 // 기하학적 A 문양을 직접 그린다. 캐릭터나 외부 그림을 사용하지 않는다.
-// 파일을 쓰지 않는 순수 함수: size×size RGB(8비트, 필터 0) PNG 바이트를 Buffer로 돌려준다.
+// 가로·세로를 0~1로 본 자리의 색 [R, G, B]를 돌려준다.
+export function iconColor(nx, ny) {
+  const leg = ny > 0.22 && ny < 0.78 && Math.abs(Math.abs(nx - 0.5) - (ny - 0.2) * 0.42) < 0.045;
+  const bar = ny > 0.57 && ny < 0.64 && nx > 0.34 && nx < 0.66;
+  return leg || bar ? [255, 209, 0] : [10, 37, 64];
+}
+
 export function iconPng(size) {
+  return squarePng(size, (x, y) => iconColor(x / size, y / size));
+}
+
+// 파일을 쓰지 않는 순수 함수: size×size RGB(8비트, 필터 0, 투명도 없음) PNG 바이트를 Buffer로 돌려준다.
+export function squarePng(size, colorAt) {
   const stride = size * 3 + 1;
   const pixels = Buffer.alloc(stride * size);
   for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const nx = x / size;
-      const ny = y / size;
-      const leg = ny > 0.22 && ny < 0.78 && Math.abs(Math.abs(nx - 0.5) - (ny - 0.2) * 0.42) < 0.045;
-      const bar = ny > 0.57 && ny < 0.64 && nx > 0.34 && nx < 0.66;
-      const color = leg || bar ? [255, 209, 0] : [10, 37, 64];
-      const offset = y * stride + 1 + x * 3;
-      pixels.set(color, offset);
-    }
+    for (let x = 0; x < size; x += 1) pixels.set(colorAt(x, y), y * stride + 1 + x * 3);
   }
   const header = Buffer.alloc(13);
   header.writeUInt32BE(size, 0);
