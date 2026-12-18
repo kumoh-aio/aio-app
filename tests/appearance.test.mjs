@@ -255,6 +255,27 @@ test("화면 설정은 두 값을 따로 복원하고 기기에 저장한다", (
   assert.equal(storage.data.get(colorKey), "system");
 });
 
+test("아이폰 상태 막대 글자색은 고른 색 모드를 따르고 실패해도 화면은 바뀐다", async () => {
+  const styles = [];
+  const systemBars = { setStyle: async ({ style }) => { styles.push(style); } };
+  const screen = fakeDocument();
+  mountAppearance({ doc: screen.doc, storage: storageFixture({ [colorKey]: "dark" }), systemBars });
+  assert.deepEqual(styles, ["DARK"], "저장한 다크는 시작할 때 흰 글자로 바꾼다");
+  screen.radios.color.get("light").select();
+  screen.radios.color.get("system").select();
+  assert.deepEqual(styles, ["DARK", "LIGHT", "DEFAULT"]);
+  screen.toggle.click();
+  assert.equal(styles.at(-1), "DARK");
+
+  for (const setStyle of [() => { throw new Error("가상 플러그인 오류"); }, async () => { throw new Error("가상 플러그인 오류"); }]) {
+    const broken = fakeDocument();
+    mountAppearance({ doc: broken.doc, storage: storageFixture(), systemBars: { setStyle } });
+    broken.radios.color.get("dark").select();
+    assertAppearance(broken, "dark", "neumorphic");
+  }
+  await new Promise((resolve) => { setImmediate(resolve); });
+});
+
 test("시스템 색과 음각양각이 기본값이고 기존 basic은 평면으로 복원한다", () => {
   for (const [initial, color, effect] of [
     [{}, "system", "neumorphic"],

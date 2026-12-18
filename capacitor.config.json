@@ -2,9 +2,16 @@
   "appId": "edu.kumoh.aio",
   "appName": "아이오",
   "webDir": "web",
+  "android": {
+    "includePlugins": ["@capacitor/app"]
+  },
   "plugins": {
     "App": {
       "disableBackButtonHandler": true
+    },
+    "Keyboard": {
+      "resize": "native",
+      "autoBackdropColor": "dom"
     }
   }
 }

@@ -12,6 +12,7 @@
 | --- | --- |
 | 설치형 웹앱(PWA) | 아이폰·안드로이드에서 "홈 화면에 추가"로 설치한다. 비용 없음 |
 | 안드로이드 APK | GitHub Actions가 빌드해 내려받을 수 있게 올린다. 구글 플레이 정식 출시는 신규 개인 개발자 계정 조건(테스터 12명·14일 비공개 테스트) 때문에 이번 주 범위가 아니다 |
+| 아이폰 앱(시뮬레이터) | GitHub Actions가 서명 없이 시뮬레이터용으로 빌드한다. 실제 아이폰에 설치하려면 Apple 서명이 필요하다([아이폰에서 쓰기](#아이폰에서-쓰기)) |
 
 ## 서버
 
@@ -24,14 +25,14 @@
 ## 개발 방식
 
 - 화면은 의존성 없는 HTML·CSS·JavaScript 모듈로 만든다. 서버 저장소의 `api/app/chat_web`과 같은 방식이라 같은 도구로 검사한다.
-- 테스트: 저장소 루트에서 아래 명령으로 18개 파일을 하나씩 적어 돌린다. 와일드카드에 기대지 않는다. 목록은 `.github/workflows/test.yml`과 같고, 검사 파일을 새로 만들면 두 곳에 함께 넣는다. `AIO_REQUIRE_FULL_SHELL=1`을 켜면 화면 모듈이 빠졌을 때 건너뛰지 않고 실패한다(CI 기본값).
+- 테스트: 저장소 루트에서 아래 명령으로 19개 파일을 하나씩 적어 돌린다. 와일드카드에 기대지 않는다. 목록은 `.github/workflows/test.yml`과 같고, 검사 파일을 새로 만들면 두 곳에 함께 넣는다. `AIO_REQUIRE_FULL_SHELL=1`을 켜면 화면 모듈이 빠졌을 때 건너뛰지 않고 실패한다(CI 기본값).
 
   ```sh
-  AIO_REQUIRE_FULL_SHELL=1 node --test tests/android-version.test.mjs tests/release-update.test.mjs tests/send-icon.test.mjs tests/quick-actions.test.mjs tests/handwriting-pad.test.mjs tests/appearance.test.mjs tests/home.test.mjs tests/router.test.mjs tests/api.test.mjs tests/pwa.test.mjs tests/chat-client.test.mjs tests/chat-history.test.mjs tests/chat-view.test.mjs tests/demo-login.test.mjs tests/graduation-view.test.mjs tests/calendar-view.test.mjs tests/calendar-grid.test.mjs tests/selection-indicator.test.mjs
+  AIO_REQUIRE_FULL_SHELL=1 node --test tests/android-version.test.mjs tests/ios-project.test.mjs tests/release-update.test.mjs tests/send-icon.test.mjs tests/quick-actions.test.mjs tests/handwriting-pad.test.mjs tests/appearance.test.mjs tests/home.test.mjs tests/router.test.mjs tests/api.test.mjs tests/pwa.test.mjs tests/chat-client.test.mjs tests/chat-history.test.mjs tests/chat-view.test.mjs tests/demo-login.test.mjs tests/graduation-view.test.mjs tests/calendar-view.test.mjs tests/calendar-grid.test.mjs tests/selection-indicator.test.mjs
   ```
 - 아이콘: PNG는 저장소에 넣지 않는다. 미리보기·배포 전에 `node tools/make-icons.mjs`로 `web/assets/icons/`에 만든다. 테스트는 파일을 쓰지 않고 메모리에서 만든 바이트를 검사한다.
 - 로컬 미리보기: `node tools/make-icons.mjs` 다음 `python -m http.server 5173 --directory web` 후 http://127.0.0.1:5173
-- 안드로이드 포장(Capacitor)과 APK 빌드는 GitHub Actions에서만 `npm`을 쓴다. 로컬 PC에는 안드로이드 SDK가 필요 없다.
+- 안드로이드·아이폰 포장(Capacitor)과 앱 빌드는 GitHub Actions에서만 `npm`을 쓴다. 로컬 PC에는 안드로이드 SDK나 Xcode가 필요 없다. `android/`와 `ios/` 폴더는 저장소에 두지 않고 빌드할 때마다 만든다.
 
 ## PWA 배포(Render 정적 사이트)
 
@@ -50,6 +51,61 @@ Render 무료 정적 사이트를 쓴다. Render에 저장소 조직 접근 권�
 - 앱 안에서는 **더보기** 탭에 같은 안내가 있다. 홈 화면 아이콘으로 열면 주소창 없이 `#/home`부터 시작하고, 한 번 연 화면은 오프라인에서도 열린다.
 - **안드로이드 APK**: 저장소의 [최신 릴리스](https://github.com/kumoh-aio/aio-app/releases/latest)에서 `aio-release.apk`를 받는다. 로그인 없이 누구나 받을 수 있다. 설치한 앱은 열 때 새 버전이 있는지 확인하고, 있으면 받을지 묻는다. [받기]는 같은 릴리스의 APK 주소를 기본 브라우저로 연다.
 - **테스트용 앱에서 넘어갈 때**: Actions 산출물로 받은 테스트용 앱(버전 이름이 `-debug`로 끝남)은 서명 키가 달라 릴리스 APK로 덮어 설치할 수 없다. 테스트용 앱을 지운 뒤 설치한다. 앱을 지우면 기기에 저장된 대화 기록도 지워진다.
+
+## 아이폰에서 쓰기
+
+| 방법 | 필요한 것 | 비용 |
+| --- | --- | --- |
+| Safari에서 홈 화면에 추가 | 아이폰 | 없음 |
+| 시뮬레이터에서 앱 실행 | Mac과 Xcode | 없음 |
+| 아이폰에 앱 설치 | Mac과 Xcode, Apple 서명 | 내 아이폰만이면 없음, 다른 사람에게 나눠 주려면 연 99달러 |
+
+### 1. Safari에서 홈 화면에 추가
+
+1. 아이폰 Safari에서 https://kumoh-campus.onrender.com 을 연다. 웹 서비스 화면이고, 이 저장소의 앱 화면은 [PWA 배포](#pwa-배포render-정적-사이트)를 마친 뒤 그 주소로 연다.
+2. 공유 버튼(안 보이면 주소창 옆 ··· 메뉴) → "홈 화면에 추가" → "추가".
+
+### 2. 시뮬레이터에서 앱 실행
+
+`.github/workflows/ios.yml`이 화면이나 빌드 설정이 바뀔 때마다 앱을 빌드하고, 이름·번들 ID·아이콘·버전을 확인한 뒤 시뮬레이터에서 띄워 화면을 찍는다. 결과는 Actions 실행 화면의 Artifacts에 있다.
+
+- `aio-ios-screenshot-<실행 번호>` — 시뮬레이터 첫 화면
+- `aio-ios-simulator-<실행 번호>` — 시뮬레이터용 앱. Mac에서 압축을 모두 풀고 시뮬레이터를 켠 다음 아래 명령으로 실행한다. 시뮬레이터용이라 실제 아이폰에는 설치되지 않는다.
+
+  ```sh
+  xcrun simctl install booted App.app
+  xcrun simctl launch booted edu.kumoh.aio
+  ```
+
+### 3. 아이폰에 앱 설치
+
+아이폰은 Apple이 서명한 앱만 설치한다. 서명에 쓰는 인증서와 비밀번호는 저장소 소유자가 만들고 저장소에 커밋하지 않는다.
+
+| | 무료 Apple 계정 | Apple Developer Program |
+| --- | --- | --- |
+| 비용 | 없음 | 연 99달러. 개인이 아닌 학교·공공기관 명의는 조건이 맞으면 [면제를 신청](https://developer.apple.com/help/account/membership/fee-waivers/)할 수 있다 |
+| 설치할 수 있는 아이폰 | Mac에 연결한 내 기기 | TestFlight 초대 링크로 다른 사람 기기까지, 심사를 거치면 App Store |
+| 쓸 수 있는 기간 | 7일마다 다시 설치 | 가입을 유지하는 동안 새 빌드를 올려 이어 쓴다 |
+
+무료 계정으로 내 아이폰에 설치하는 순서는 다음과 같다.
+
+1. Mac에서 저장소를 받고 Xcode 프로젝트를 만든다.
+
+   ```sh
+   npm install
+   node tools/make-icons.mjs
+   npx cap add ios
+   node tools/ios-project.mjs ios/App/App
+   npx cap sync ios
+   npx cap open ios
+   ```
+
+2. Xcode의 **Signing & Capabilities**에서 내 Apple 계정을 Team으로 고른다. 번들 ID가 겹친다고 나오면 뒤에 글자를 붙여 바꾼다.
+3. 아이폰을 연결하고 **Run**을 누른다. 아이폰에서 개발자 모드를 켜고, **설정 → 일반 → VPN 및 기기 관리**에서 내 계정을 신뢰하면 열린다.
+
+안드로이드 앱의 새 버전 안내는 APK용이라 아이폰 앱에는 나오지 않는다. 새 빌드는 TestFlight나 App Store가 알린다.
+
+운영 서버는 아이폰 앱의 출처 `capacitor://localhost`를 허용한다. 다른 서버에 붙일 때는 그 서버도 이 출처를 허용해야 한다([아키텍처](docs/ARCHITECTURE.md#서버-쪽에-필요한-변경)).
 
 ## 안드로이드 새 버전 내기
 

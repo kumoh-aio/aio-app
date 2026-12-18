@@ -211,7 +211,7 @@ test("test.yml runs every tests/ file by name, including both new files", () => 
   // 작업 A의 검사 파일은 다른 브랜치에 있어 이름으로만 확인한다.
   assert.ok(listed.includes("tests/release-update.test.mjs"));
   assert.ok(listed.includes("tests/android-version.test.mjs"));
-  assert.equal(listed.length, 18);
-  assert.match(workflow, /name: Test all eighteen files/);
+  assert.equal(listed.length, 19);
+  assert.match(workflow, /name: Test all nineteen files/);
   assert.match(workflow, /AIO_REQUIRE_FULL_SHELL: '1'/);
 });
