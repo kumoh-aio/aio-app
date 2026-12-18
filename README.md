@@ -105,7 +105,7 @@ Render 무료 정적 사이트를 쓴다. Render에 저장소 조직 접근 권�
 
 안드로이드 앱의 새 버전 안내는 APK용이라 아이폰 앱에는 나오지 않는다. 새 빌드는 TestFlight나 App Store가 알린다.
 
-아이폰 앱이 서버를 부르려면 서버가 출처 `capacitor://localhost`를 허용해야 한다([아키텍처](docs/ARCHITECTURE.md#서버-쪽에-필요한-변경)).
+운영 서버는 아이폰 앱의 출처 `capacitor://localhost`를 허용한다. 다른 서버에 붙일 때는 그 서버도 이 출처를 허용해야 한다([아키텍처](docs/ARCHITECTURE.md#서버-쪽에-필요한-변경)).
 
 ## 안드로이드 새 버전 내기
 

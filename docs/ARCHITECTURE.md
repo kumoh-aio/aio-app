@@ -55,8 +55,8 @@ aio-app/
 | --- | --- | --- |
 | `https://localhost` | 안드로이드 앱 | 허용 |
 | `http://127.0.0.1:5173` | 로컬 미리보기 | 허용 |
-| `capacitor://localhost` | 아이폰 앱 | 2026-12-16 기준 막힘. 서버 저장소 `api/app/main.py`의 `DEFAULT_CORS_ORIGINS`에 더하고, `http`·`https`만 받는 출처 검사 `_check_origin`도 함께 고쳐야 한다. 검사를 두고 환경 변수에만 넣으면 서버가 시작하지 않는다 |
-| PWA 배포 주소 | 설치형 웹앱 | 주소가 정해지면 서버 환경 변수 `CORS_ALLOW_ORIGINS`에 기본 출처와 함께 적는다 |
+| `capacitor://localhost` | 아이폰 앱 | 허용(2026-12-19부터, 서버 저장소 PR 284). 서버 저장소 `api/app/main.py`의 기본 출처 `DEFAULT_CORS_ORIGINS`에 들어 있고, 출처 검사 `_check_origin`이 `capacitor://`로 시작하는 출처를 받는다 |
+| PWA 배포 주소 | 설치형 웹앱 | 주소가 정해지면 서버 환경 변수 `CORS_ALLOW_ORIGINS`에 위 세 기본 출처와 함께 적는다. 이 값을 넣으면 서버는 기본 출처 대신 적은 출처만 받는다 |
 
 아이폰 웹뷰는 `https` 주소를 앱 안 파일에 쓸 수 없어 출처를 `https://localhost`로 맞출 수 없다.
 
